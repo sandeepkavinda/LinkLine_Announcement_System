@@ -29,8 +29,6 @@ public final class AnnouncementService {
 
     private static final Logger LOG = Logger.getLogger(AnnouncementService.class.getName());
     private static final int DEVICE_BUSY_RETRIES = 3;
-    /** Silence between an opening/closing sound and the announcement itself. */
-    private static final long CUE_GAP_MS = 500;
 
     /** One queued announcement. {@code audio == null} means the built-in test chime. */
     public record Job(long historyId, Long scheduleId, String scheduleName, AudioItem audio,
@@ -208,14 +206,14 @@ public final class AnnouncementService {
             }
             source = () -> AudioFiles.open(file);
         }
-        playCue("opening", settings.startSound(), target, notes, false);
+        playCue("opening", settings.startSound(), target, notes, false, settings.startGapMs());
         for (int i = 0; i < job.repeatCount() && !stopRequested; i++) {
             playOnce(source, target);
             if (i < job.repeatCount() - 1 && !stopRequested) {
                 sleep(job.repeatGapSec() * 1000L);
             }
         }
-        playCue("closing", settings.endSound(), target, notes, true);
+        playCue("closing", settings.endSound(), target, notes, true, settings.endGapMs());
     }
 
     /**
@@ -223,7 +221,7 @@ public final class AnnouncementService {
      * announcement, not once per repeat. A missing or unreadable sound never stops the announcement.
      */
     private void playCue(String which, String key, DeviceService.Target target, StringBuilder notes,
-                         boolean gapBefore) throws Exception {
+                         boolean gapBefore, long gapMs) throws Exception {
         if (key == null || key.isBlank() || stopRequested) {
             return;
         }
@@ -232,8 +230,8 @@ public final class AnnouncementService {
             notes.append("The ").append(which).append(" sound is not available and was skipped. ");
             return;
         }
-        if (gapBefore) {
-            sleep(CUE_GAP_MS);
+        if (gapBefore && gapMs > 0) {
+            sleep(gapMs);
         }
         try {
             if (!stopRequested) {
@@ -247,8 +245,8 @@ public final class AnnouncementService {
                     .append(e.getMessage()).append("). ");
             return;
         }
-        if (!gapBefore) {
-            sleep(CUE_GAP_MS);
+        if (!gapBefore && gapMs > 0 && !stopRequested) {
+            sleep(gapMs);
         }
     }
 

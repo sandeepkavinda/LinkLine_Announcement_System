@@ -61,6 +61,9 @@ public final class SettingsService {
     /** Sound played before / after every announcement; see AudioLibraryService.cueSource for the values. */
     public static final String SOUND_START = "sound.start";
     public static final String SOUND_END = "sound.end";
+    /** Pause in milliseconds after the opening sound / before the closing sound. */
+    public static final String SOUND_START_GAP_MS = "sound.startGapMs";
+    public static final String SOUND_END_GAP_MS = "sound.endGapMs";
 
     private final SettingsRepository repo;
     private final EventBus bus;
@@ -193,6 +196,14 @@ public final class SettingsService {
         return get(SOUND_END, DeveloperSettings.DEFAULT_END_SOUND);
     }
 
+    public int startGapMs() {
+        return Math.max(0, Math.min(60_000, getInt(SOUND_START_GAP_MS, DeveloperSettings.DEFAULT_START_GAP_MS)));
+    }
+
+    public int endGapMs() {
+        return Math.max(0, Math.min(60_000, getInt(SOUND_END_GAP_MS, DeveloperSettings.DEFAULT_END_GAP_MS)));
+    }
+
     public int retentionDays() {
         return Math.max(7, getInt(RETENTION_DAYS, DeveloperSettings.DEFAULT_RETENTION_DAYS));
     }
@@ -206,6 +217,8 @@ public final class SettingsService {
         m.put(DUCK_PERCENT, Integer.toString(DeveloperSettings.DEFAULT_DUCK_PERCENT));
         m.put(SOUND_START, DeveloperSettings.DEFAULT_START_SOUND);
         m.put(SOUND_END, DeveloperSettings.DEFAULT_END_SOUND);
+        m.put(SOUND_START_GAP_MS, Integer.toString(DeveloperSettings.DEFAULT_START_GAP_MS));
+        m.put(SOUND_END_GAP_MS, Integer.toString(DeveloperSettings.DEFAULT_END_GAP_MS));
         m.put(MISSED_POLICY, DeveloperSettings.DEFAULT_MISSED_POLICY);
         m.put(MISSED_GRACE_MIN, Integer.toString(DeveloperSettings.DEFAULT_GRACE_MINUTES));
         m.put(CLOCK_24H, Boolean.toString(DeveloperSettings.DEFAULT_CLOCK_24H));

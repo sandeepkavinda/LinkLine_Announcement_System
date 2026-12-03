@@ -302,6 +302,35 @@ public final class DashboardPage extends Page {
         }
     }
 
+    /** The next announcement, as of the last refresh (null when nothing is scheduled). */
+    private SchedulerService.Upcoming nextUp;
+    private boolean wasPlaying;
+
+    /** Fills the name, time, audio and device lines with the next announcement. */
+    private void showNextDetails() {
+        if (nextUp != null) {
+            SchedulerService.Upcoming n = nextUp;
+            nextName.setText(n.schedule().getName());
+            nextTime.setText(Ui.relativeDateTime(n.at()));
+            nextAudio.setText(n.schedule().getAudioName() == null ? "No audio assigned" : n.schedule().getAudioName());
+            nextDevice.setText(n.schedule().getDeviceName() != null ? n.schedule().getDeviceName()
+                    : ctx.devices.announcementOutputName());
+        } else {
+            nextName.setText("No upcoming announcement");
+            nextTime.setText("Create an active schedule with an audio file.");
+            nextAudio.setText("–");
+            nextDevice.setText(ctx.devices.announcementOutputName());
+        }
+    }
+
+    /** Fills the same lines with the announcement that is playing right now. */
+    private void showPlayingDetails(AnnouncementService.Job job) {
+        nextName.setText(job.scheduleName());
+        nextTime.setText("Playing now");
+        nextAudio.setText(job.audio() == null ? "–" : job.audio().displayName());
+        nextDevice.setText(job.deviceName() != null ? job.deviceName() : ctx.devices.announcementOutputName());
+    }
+
     private void apply() {
         Snapshot s = snapshot;
         if (s == null) {
@@ -323,19 +352,12 @@ public final class DashboardPage extends Page {
             nextAt = n.at();
             nextCard.value.setText(Fmt.time(n.at().toLocalTime()));
             nextCard.sub.setText(n.schedule().getName());
-            nextName.setText(n.schedule().getName());
-            nextTime.setText(Ui.relativeDateTime(n.at()));
-            nextAudio.setText(n.schedule().getAudioName() == null ? "No audio assigned" : n.schedule().getAudioName());
-            nextDevice.setText(n.schedule().getDeviceName() != null ? n.schedule().getDeviceName()
-                    : ctx.devices.announcementOutputName());
+            nextUp = n;
         } else {
             nextAt = null;
+            nextUp = null;
             nextCard.value.setText("–");
             nextCard.sub.setText("nothing scheduled");
-            nextName.setText("No upcoming announcement");
-            nextTime.setText("Create an active schedule with an audio file.");
-            nextAudio.setText("–");
-            nextDevice.setText(ctx.devices.announcementOutputName());
         }
         buildTimeline(s.today());
         tick();
@@ -421,11 +443,18 @@ public final class DashboardPage extends Page {
         Optional<AnnouncementService.Job> job = ctx.announcements.currentJob();
         stopButton.setVisible(job.isPresent());
         if (job.isPresent()) {
+            wasPlaying = true;
             nextCaption.setText("NOW PLAYING");
             nextCaption.setForeground(Theme.ACCENT);
             countdown.setText("LIVE");
-            countdownCaption.setText(job.get().scheduleName());
+            countdownCaption.setText("in progress");
+            showPlayingDetails(job.get());
         } else {
+            if (wasPlaying) {
+                wasPlaying = false;
+                refresh(); // the announcement just ended: load the one that comes next
+            }
+            showNextDetails();
             nextCaption.setText("NEXT ANNOUNCEMENT");
             nextCaption.setForeground(Theme.TEXT_FAINT);
             if (nextAt == null) {

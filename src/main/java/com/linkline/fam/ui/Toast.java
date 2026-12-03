@@ -9,6 +9,7 @@ import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.geom.RoundRectangle2D;
+import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JLayeredPane;
@@ -74,20 +75,18 @@ public final class Toast {
             }
         };
         box.setOpaque(false);
-        box.setBorder(Ui.pad(11, 14, 11, 16));
+        box.setBorder(Ui.pad(11, 14, 11, 8));
         JLabel icon = new JLabel(Icons.of(error ? Glyph.WARN : kind == Kind.NOTICE ? Glyph.INFO : Glyph.CHECK, 18, accent));
         JLabel text = Ui.label("<html><body style='width:300px'>" + escape(message) + "</body></html>", 13f, Theme.TEXT,
                 java.awt.Font.PLAIN);
         box.add(icon, java.awt.BorderLayout.WEST);
         box.add(text, java.awt.BorderLayout.CENTER);
-        Dimension size = box.getPreferredSize();
-        box.setSize(size);
-        box.setLocation(layer.getWidth() - size.width - 24, layer.getHeight() - size.height - 24);
-        layer.add(box, JLayeredPane.POPUP_LAYER);
-        layer.repaint();
-        current = box;
 
-        Timer t = new Timer(error ? 6000 : 3500, e -> {
+        final Timer[] timer = new Timer[1];
+        Runnable dismiss = () -> {
+            if (timer[0] != null) {
+                timer[0].stop();
+            }
             if (box.getParent() != null) {
                 box.getParent().remove(box);
                 layer.repaint();
@@ -95,7 +94,24 @@ public final class Toast {
             if (current == box) {
                 current = null;
             }
-        });
+        };
+        JButton close = Ui.iconButton(Glyph.CLOSE, "Close");
+        close.setIcon(Icons.of(Glyph.CLOSE, 14, Theme.TEXT_MUTED));
+        close.setPreferredSize(new Dimension(24, 24));
+        close.addActionListener(e -> dismiss.run());
+        JPanel closeHolder = new JPanel(new java.awt.BorderLayout());
+        closeHolder.setOpaque(false);
+        closeHolder.add(close, java.awt.BorderLayout.NORTH);
+        box.add(closeHolder, java.awt.BorderLayout.EAST);
+        Dimension size = box.getPreferredSize();
+        box.setSize(size);
+        box.setLocation(layer.getWidth() - size.width - 24, layer.getHeight() - size.height - 24);
+        layer.add(box, JLayeredPane.POPUP_LAYER);
+        layer.repaint();
+        current = box;
+
+        Timer t = new Timer(error ? 6000 : 3500, e -> dismiss.run());
+        timer[0] = t;
         t.setRepeats(false);
         t.start();
     }

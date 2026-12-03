@@ -73,6 +73,8 @@ public final class SettingsPage extends Page {
     private final JComboBox<Cue> endSound = Ui.combo(new Cue[0]);
     private final JButton listenStart = Ui.iconButton(Glyph.PLAY, "Preview on this computer's default output");
     private final JButton listenEnd = Ui.iconButton(Glyph.PLAY, "Preview on this computer's default output");
+    private final JSpinner startGap = new JSpinner(new SpinnerNumberModel(0.5, 0.0, 30.0, 0.5));
+    private final JSpinner endGap = new JSpinner(new SpinnerNumberModel(0.5, 0.0, 30.0, 0.5));
     private final JComboBox<SettingsService.MissedPolicy> missed = Ui.combo(SettingsService.MissedPolicy.values());
     private final JSpinner grace = new JSpinner(new SpinnerNumberModel(10, 1, 720, 1));
     private final JCheckBox clock24 = new JCheckBox("Use 24-hour time");
@@ -83,6 +85,7 @@ public final class SettingsPage extends Page {
     private final JLabel pending = Ui.label("", 12.5f, Theme.TEXT_MUTED, Font.PLAIN);
     private final JButton save = Ui.button("Save changes", Glyph.CHECK, Ui.Kind.PRIMARY);
     private final JButton reset = Ui.button("Reset to defaults", Glyph.REFRESH, Ui.Kind.SECONDARY);
+    private final JButton discard = Ui.button("Discard changes", Glyph.CLOSE, Ui.Kind.SECONDARY);
 
     /** What is stored right now, in the same shape as {@link #formValues()}; null before the first load. */
     private Map<String, String> saved;
@@ -118,9 +121,13 @@ public final class SettingsPage extends Page {
         row(sounds, "Opening sound",
                 "Played once before each announcement, through the announcement output.",
                 soundRow(startSound, listenStart));
+        row(sounds, "Pause after the opening sound",
+                "Silence between the opening sound and the start of the announcement.", gapRow(startGap));
         row(sounds, "Closing sound",
                 "Played once after each announcement. Choose “None” to play no sound.",
                 soundRow(endSound, listenEnd));
+        row(sounds, "Pause before the closing sound",
+                "Silence between the end of the announcement and the closing sound.", gapRow(endGap));
         column.add(sounds);
 
         // ---- missed announcements
@@ -177,6 +184,10 @@ public final class SettingsPage extends Page {
 
         // Number boxes take effect as soon as a valid number is typed, and clicking an empty part of the
         // page lets go of the box (Save and the other buttons never take keyboard focus themselves).
+        startGap.setEditor(new JSpinner.NumberEditor(startGap, "0.0"));
+        endGap.setEditor(new JSpinner.NumberEditor(endGap, "0.0"));
+        liveCommit(startGap);
+        liveCommit(endGap);
         liveCommit(grace);
         liveCommit(retention);
         setFocusable(true);
@@ -220,9 +231,11 @@ public final class SettingsPage extends Page {
         bar.add(pending, BorderLayout.WEST);
         JPanel buttons = Ui.transparent(new java.awt.FlowLayout(java.awt.FlowLayout.RIGHT, 10, 0));
         buttons.add(reset);
+        buttons.add(discard);
         buttons.add(save);
         bar.add(buttons, BorderLayout.EAST);
         reset.setToolTipText("Restore every setting on this page to its default value");
+        discard.setToolTipText("Put back the saved values and drop the changes you have not saved");
         return bar;
     }
 
@@ -239,7 +252,7 @@ public final class SettingsPage extends Page {
 
     /** Applies whatever is typed in the number boxes (used right before saving). */
     private void commitTypedNumbers() {
-        for (JSpinner spinner : new JSpinner[] {grace, retention}) {
+        for (JSpinner spinner : new JSpinner[] {startGap, endGap, grace, retention}) {
             try {
                 spinner.commitEdit();
             } catch (ParseException ignored) {
@@ -275,6 +288,18 @@ public final class SettingsPage extends Page {
         p.add(box);
         p.add(listen);
         return p;
+    }
+
+    private JPanel gapRow(JSpinner spinner) {
+        JPanel p = Ui.transparent(new java.awt.FlowLayout(java.awt.FlowLayout.RIGHT, 8, 0));
+        spinner.setPreferredSize(new Dimension(80, 34));
+        p.add(spinner);
+        p.add(Ui.muted("seconds"));
+        return p;
+    }
+
+    private static int millis(JSpinner spinner) {
+        return (int) Math.round(((Number) spinner.getValue()).doubleValue() * 1000);
     }
 
     private JPanel retentionRow() {
@@ -344,6 +369,8 @@ public final class SettingsPage extends Page {
         m.put(SettingsService.DUCK_PERCENT, Integer.toString(duckLevel.getValue()));
         m.put(SettingsService.SOUND_START, cueKey(startSound));
         m.put(SettingsService.SOUND_END, cueKey(endSound));
+        m.put(SettingsService.SOUND_START_GAP_MS, Integer.toString(millis(startGap)));
+        m.put(SettingsService.SOUND_END_GAP_MS, Integer.toString(millis(endGap)));
         m.put(SettingsService.MISSED_POLICY, missed.getSelectedItem() instanceof SettingsService.MissedPolicy p
                 ? p.name() : DeveloperSettings.DEFAULT_MISSED_POLICY);
         m.put(SettingsService.MISSED_GRACE_MIN, grace.getValue().toString());
@@ -364,6 +391,8 @@ public final class SettingsPage extends Page {
         m.put(SettingsService.DUCK_PERCENT, Integer.toString(s.duckPercent()));
         m.put(SettingsService.SOUND_START, usableCue(s.startSound()));
         m.put(SettingsService.SOUND_END, usableCue(s.endSound()));
+        m.put(SettingsService.SOUND_START_GAP_MS, Integer.toString(s.startGapMs()));
+        m.put(SettingsService.SOUND_END_GAP_MS, Integer.toString(s.endGapMs()));
         m.put(SettingsService.MISSED_POLICY, s.missedPolicy().name());
         m.put(SettingsService.MISSED_GRACE_MIN, Integer.toString(s.graceMinutes()));
         m.put(SettingsService.CLOCK_24H, Boolean.toString(s.clock24()));
@@ -392,6 +421,8 @@ public final class SettingsPage extends Page {
         duckValue.setText(duckLevel.getValue() + "%");
         fillCues(startSound, v.get(SettingsService.SOUND_START));
         fillCues(endSound, v.get(SettingsService.SOUND_END));
+        startGap.setValue(Integer.parseInt(v.get(SettingsService.SOUND_START_GAP_MS)) / 1000.0);
+        endGap.setValue(Integer.parseInt(v.get(SettingsService.SOUND_END_GAP_MS)) / 1000.0);
         missed.setSelectedItem(SettingsService.MissedPolicy.valueOf(v.get(SettingsService.MISSED_POLICY)));
         grace.setValue(Integer.parseInt(v.get(SettingsService.MISSED_GRACE_MIN)));
         clock24.setSelected(Boolean.parseBoolean(v.get(SettingsService.CLOCK_24H)));
@@ -441,9 +472,12 @@ public final class SettingsPage extends Page {
     private void updateState() {
         duckLevel.setEnabled(duck.isSelected());
         grace.setEnabled(missed.getSelectedItem() == SettingsService.MissedPolicy.GRACE);
+        startGap.setEnabled(!cueKey(startSound).isEmpty()); // no sound, nothing to wait for
+        endGap.setEnabled(!cueKey(endSound).isEmpty());
 
         boolean dirty = isDirty();
         save.setEnabled(dirty);
+        discard.setEnabled(dirty);
         if (dirty) {
             pending.setIcon(Ui.dot(Theme.WARNING, 16));
             pending.setIconTextGap(8);
@@ -464,6 +498,8 @@ public final class SettingsPage extends Page {
         startSound.addActionListener(e -> soundChanged(listenStart));
         endSound.addActionListener(e -> soundChanged(listenEnd));
         missed.addActionListener(e -> changed());
+        startGap.addChangeListener(e -> changed());
+        endGap.addChangeListener(e -> changed());
         grace.addChangeListener(e -> changed());
         clock24.addActionListener(e -> changed());
         tray.addActionListener(e -> changed());
@@ -471,6 +507,7 @@ public final class SettingsPage extends Page {
         autostart.addActionListener(e -> changed());
         save.addActionListener(e -> save());
         reset.addActionListener(e -> resetToDefaults());
+        discard.addActionListener(e -> discardChanges());
     }
 
     private void changed() {
@@ -515,6 +552,16 @@ public final class SettingsPage extends Page {
         saved = storedValues();
         updateState();
         Toast.info(this, "Settings saved");
+    }
+
+    private void discardChanges() {
+        requestFocusInWindow();
+        if (previewing != null) {
+            ctx.preview.stop();
+        }
+        saved = storedValues();
+        apply(saved);
+        Toast.notice(this, "Changes discarded");
     }
 
     private void resetToDefaults() {

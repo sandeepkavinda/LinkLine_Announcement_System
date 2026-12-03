@@ -23,7 +23,7 @@ public final class DeveloperSettings {
     public static final boolean DEFAULT_DUCK_ENABLED = true;
 
     /** Percentage of its normal volume that other applications are lowered to (5 to 95). */
-    public static final int DEFAULT_DUCK_PERCENT = 50;
+    public static final int DEFAULT_DUCK_PERCENT = 15;
 
     /** SKIP, GRACE or TODAY: what to do with announcements missed while FAM was not running. */
     public static final String DEFAULT_MISSED_POLICY = "GRACE";
@@ -44,8 +44,12 @@ public final class DeveloperSettings {
     public static final int DEFAULT_RETENTION_DAYS = 365;
 
     /** Opening and closing sounds: empty for none, "chime:rising" or "chime:falling". */
-    public static final String DEFAULT_START_SOUND = "";
-    public static final String DEFAULT_END_SOUND = "";
+    public static final String DEFAULT_START_SOUND = "chime:rising";
+    public static final String DEFAULT_END_SOUND = "chime:falling";
+
+    /** Pause (milliseconds) between the opening sound and the announcement, and between it and the closing sound. */
+    public static final int DEFAULT_START_GAP_MS = 500;
+    public static final int DEFAULT_END_GAP_MS = 500;
 
     private DeveloperSettings() {
     }
