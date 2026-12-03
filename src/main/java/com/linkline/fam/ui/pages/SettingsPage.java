@@ -2,17 +2,21 @@ package com.linkline.fam.ui.pages;
 
 import com.linkline.fam.AppContext;
 import com.linkline.fam.AppInfo;
+import com.linkline.fam.DeveloperSettings;
+import com.linkline.fam.audio.AudioPlayer;
 import com.linkline.fam.model.AudioItem;
 import com.linkline.fam.platform.AutoStart;
 import com.linkline.fam.platform.Os;
 import com.linkline.fam.service.AudioLibraryService;
 import com.linkline.fam.service.EventBus;
+import com.linkline.fam.service.PreviewService;
 import com.linkline.fam.service.SettingsService;
 import com.linkline.fam.ui.Dialogs;
 import com.linkline.fam.ui.Theme;
 import com.linkline.fam.ui.Toast;
 import com.linkline.fam.ui.Ui;
 import com.linkline.fam.ui.components.Card;
+import com.linkline.fam.ui.components.Icons;
 import com.linkline.fam.ui.components.Icons.Glyph;
 import com.linkline.fam.ui.components.Page;
 import com.linkline.fam.util.AppPaths;
@@ -23,8 +27,14 @@ import java.awt.Font;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
+import javax.swing.DefaultComboBoxModel;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
@@ -33,10 +43,13 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JSlider;
 import javax.swing.JSpinner;
-import javax.swing.SwingUtilities;
 import javax.swing.SpinnerNumberModel;
+import javax.swing.SwingUtilities;
 
-/** Application preferences. Every change is saved immediately. */
+/**
+ * Application preferences. Changes are held on this page until "Save changes" is pressed;
+ * "Reset to defaults" restores the developer's default values (see {@link DeveloperSettings}).
+ */
 public final class SettingsPage extends Page {
 
     /** One entry in the opening/closing sound lists. */
@@ -50,19 +63,31 @@ public final class SettingsPage extends Page {
     private final JCheckBox duck = new JCheckBox("Lower other applications while an announcement plays");
     private final JSlider duckLevel = new JSlider(5, 95, 50);
     private final JLabel duckValue = Ui.label("50%", 13f, Theme.TEXT, Font.BOLD);
-    private final JComboBox<SettingsService.MissedPolicy> missed = Ui.combo(SettingsService.MissedPolicy.values());
-    private final JSpinner grace = new JSpinner(new SpinnerNumberModel(10, 1, 720, 1));
     private final JComboBox<Cue> startSound = Ui.combo(new Cue[0]);
     private final JComboBox<Cue> endSound = Ui.combo(new Cue[0]);
+    private final JButton listenStart = Ui.iconButton(Glyph.PLAY, "Preview on this computer's default output");
+    private final JButton listenEnd = Ui.iconButton(Glyph.PLAY, "Preview on this computer's default output");
+    private final JComboBox<SettingsService.MissedPolicy> missed = Ui.combo(SettingsService.MissedPolicy.values());
+    private final JSpinner grace = new JSpinner(new SpinnerNumberModel(10, 1, 720, 1));
     private final JCheckBox clock24 = new JCheckBox("Use 24-hour time");
     private final JCheckBox tray = new JCheckBox("Keep running in the system tray when the window is closed");
     private final JCheckBox autostart = new JCheckBox("Start FAM when I sign in to Windows");
     private final JSpinner retention = new JSpinner(new SpinnerNumberModel(365, 7, 3650, 7));
+
+    private final JLabel pending = Ui.label("", 12.5f, Theme.TEXT_MUTED, Font.PLAIN);
+    private final JButton save = Ui.button("Save changes", Glyph.CHECK, Ui.Kind.PRIMARY);
+    private final JButton reset = Ui.button("Reset to defaults", Glyph.REFRESH, Ui.Kind.SECONDARY);
+
+    /** What is stored right now, in the same shape as {@link #formValues()}; null before the first load. */
+    private Map<String, String> saved;
+    /** The preview button whose sound is playing (null when none). */
+    private JButton previewing;
+    private final Runnable unsubscribePreview;
     private boolean loading;
 
     public SettingsPage(AppContext ctx) {
         super(ctx);
-        setBorder(Ui.pad(Theme.PAD));
+        setBorder(Ui.pad(Theme.PAD, Theme.PAD, 12, Theme.PAD));
 
         JPanel column = Ui.transparent(null);
         column.setLayout(new BoxLayout(column, BoxLayout.Y_AXIS));
@@ -85,9 +110,11 @@ public final class SettingsPage extends Page {
         column.add(Ui.vgap(16));
         Card sounds = section("Announcement sounds");
         row(sounds, "Opening sound",
-                "Played once before each announcement, through the announcement output.", soundRow(startSound));
+                "Played once before each announcement, through the announcement output.",
+                soundRow(startSound, listenStart));
         row(sounds, "Closing sound",
-                "Played once after each announcement. Choose “None” to play no sound.", soundRow(endSound));
+                "Played once after each announcement. Choose “None” to play no sound.",
+                soundRow(endSound, listenEnd));
         column.add(sounds);
 
         // ---- missed announcements
@@ -106,7 +133,15 @@ public final class SettingsPage extends Page {
         column.add(Ui.vgap(16));
         Card general = section("General");
         row(general, "Time format", "How times are shown throughout FAM.", clock24);
-        row(general, "Background running", "Announcements keep playing while FAM sits in the tray.", tray);
+        if (DeveloperSettings.BACKGROUND_RUNNING_ALWAYS_ON) {
+            JLabel always = Ui.label("Always on", 13f, Theme.TEXT_MUTED, Font.PLAIN);
+            always.setIcon(Icons.of(Glyph.POWER, 16, Theme.TEXT_MUTED));
+            always.setIconTextGap(8);
+            row(general, "Background running",
+                    "Announcements keep playing while FAM sits in the tray. This cannot be turned off.", always);
+        } else {
+            row(general, "Background running", "Announcements keep playing while FAM sits in the tray.", tray);
+        }
         row(general, "Startup",
                 AutoStart.isSupported() || !Os.isWindows()
                         ? "Opens FAM minimized to the tray when Windows starts."
@@ -132,9 +167,11 @@ public final class SettingsPage extends Page {
         JPanel wrap = Ui.transparent(new BorderLayout());
         wrap.add(column, BorderLayout.NORTH);
         add(Ui.scroll(wrap), BorderLayout.CENTER);
+        add(buildActionBar(), BorderLayout.SOUTH);
 
         wire();
         refreshOn(EventBus.Topic.SETTINGS, EventBus.Topic.AUDIO);
+        unsubscribePreview = ctx.bus.subscribe(EventBus.Topic.PREVIEW, this::syncPreviewButtons);
     }
 
     @Override
@@ -144,47 +181,45 @@ public final class SettingsPage extends Page {
 
     @Override
     public String subtitle() {
-        return "Preferences are saved as you change them";
+        return "Press Save changes to apply your changes";
     }
 
-    private JPanel soundRow(JComboBox<Cue> box) {
+    @Override
+    protected void visibilityChanged(boolean visible) {
+        if (!visible && previewing != null) {
+            ctx.preview.stop(); // do not leave a sound playing on another page
+        }
+    }
+
+    @Override
+    public void dispose() {
+        unsubscribePreview.run();
+        super.dispose();
+    }
+
+    // ---- bottom bar -----------------------------------------------------------------------------
+
+    private JComponent buildActionBar() {
+        JPanel bar = new JPanel(new BorderLayout(16, 0));
+        bar.setOpaque(false);
+        bar.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(1, 0, 0, 0, Theme.BORDER_SOFT), Ui.pad(12, 2, 0, 2)));
+        bar.add(pending, BorderLayout.WEST);
+        JPanel buttons = Ui.transparent(new java.awt.FlowLayout(java.awt.FlowLayout.RIGHT, 10, 0));
+        buttons.add(reset);
+        buttons.add(save);
+        bar.add(buttons, BorderLayout.EAST);
+        reset.setToolTipText("Restore every setting on this page to its default value");
+        return bar;
+    }
+
+    private JPanel soundRow(JComboBox<Cue> box, JButton listen) {
         JPanel p = Ui.transparent(new java.awt.FlowLayout(java.awt.FlowLayout.RIGHT, 8, 0));
         box.setPreferredSize(new Dimension(250, 34));
-        JButton listen = Ui.iconButton(Glyph.PLAY, "Preview on this computer's default output");
-        listen.addActionListener(e -> previewCue(box));
+        listen.addActionListener(e -> togglePreview(box, listen));
         p.add(box);
         p.add(listen);
         return p;
-    }
-
-    private void previewCue(JComboBox<Cue> box) {
-        Optional<com.linkline.fam.audio.AudioPlayer.Source> source = box.getSelectedItem() instanceof Cue c
-                ? ctx.library.cueSource(c.key()) : Optional.empty();
-        if (source.isEmpty()) {
-            Toast.info(this, "Choose a sound to preview it");
-            return;
-        }
-        ctx.preview.playSource(source.get(), msg -> SwingUtilities.invokeLater(() -> Toast.error(this, msg)));
-    }
-
-    /** Rebuilds a sound list from the built-in chimes and the audio library, and selects {@code key}. */
-    private void fillCues(JComboBox<Cue> box, String key) {
-        java.util.List<Cue> cues = new java.util.ArrayList<>();
-        cues.add(new Cue(AudioLibraryService.CUE_NONE, "None"));
-        cues.add(new Cue(AudioLibraryService.CUE_CHIME_RISING, "Rising chime (built-in)"));
-        cues.add(new Cue(AudioLibraryService.CUE_CHIME_FALLING, "Falling chime (built-in)"));
-        for (AudioItem item : ctx.library.list()) {
-            cues.add(new Cue(AudioLibraryService.cueKeyOf(item), item.displayName()));
-        }
-        box.setModel(new javax.swing.DefaultComboBoxModel<>(cues.toArray(new Cue[0])));
-        Cue selected = cues.get(0); // a sound that was deleted from the library shows as "None"
-        for (Cue c : cues) {
-            if (c.key().equals(key)) {
-                selected = c;
-                break;
-            }
-        }
-        box.setSelectedItem(selected);
     }
 
     private JPanel retentionRow() {
@@ -237,91 +272,254 @@ public final class SettingsPage extends Page {
         card.add(control, c);
     }
 
+    // ---- values: what the form holds versus what is stored -------------------------------------------
+
+    private boolean autostartAvailable() {
+        return Os.isWindows() && AutoStart.isSupported();
+    }
+
+    private static String cueKey(JComboBox<Cue> box) {
+        return box.getSelectedItem() instanceof Cue c ? c.key() : AudioLibraryService.CUE_NONE;
+    }
+
+    /** The values currently shown in the controls. */
+    private Map<String, String> formValues() {
+        Map<String, String> m = new LinkedHashMap<>();
+        m.put(SettingsService.DUCK_ENABLED, Boolean.toString(duck.isSelected()));
+        m.put(SettingsService.DUCK_PERCENT, Integer.toString(duckLevel.getValue()));
+        m.put(SettingsService.SOUND_START, cueKey(startSound));
+        m.put(SettingsService.SOUND_END, cueKey(endSound));
+        m.put(SettingsService.MISSED_POLICY, missed.getSelectedItem() instanceof SettingsService.MissedPolicy p
+                ? p.name() : DeveloperSettings.DEFAULT_MISSED_POLICY);
+        m.put(SettingsService.MISSED_GRACE_MIN, grace.getValue().toString());
+        m.put(SettingsService.CLOCK_24H, Boolean.toString(clock24.isSelected()));
+        if (!DeveloperSettings.BACKGROUND_RUNNING_ALWAYS_ON) {
+            m.put(SettingsService.MINIMIZE_TO_TRAY, Boolean.toString(tray.isSelected()));
+        }
+        m.put(SettingsService.RETENTION_DAYS, retention.getValue().toString());
+        m.put(SettingsService.AUTOSTART, Boolean.toString(autostart.isSelected()));
+        return m;
+    }
+
+    /** The stored values, in the same shape and normalized the same way as the form. */
+    private Map<String, String> storedValues() {
+        SettingsService s = ctx.settings;
+        Map<String, String> m = new LinkedHashMap<>();
+        m.put(SettingsService.DUCK_ENABLED, Boolean.toString(s.duckEnabled()));
+        m.put(SettingsService.DUCK_PERCENT, Integer.toString(s.duckPercent()));
+        m.put(SettingsService.SOUND_START, usableCue(s.startSound()));
+        m.put(SettingsService.SOUND_END, usableCue(s.endSound()));
+        m.put(SettingsService.MISSED_POLICY, s.missedPolicy().name());
+        m.put(SettingsService.MISSED_GRACE_MIN, Integer.toString(s.graceMinutes()));
+        m.put(SettingsService.CLOCK_24H, Boolean.toString(s.clock24()));
+        if (!DeveloperSettings.BACKGROUND_RUNNING_ALWAYS_ON) {
+            m.put(SettingsService.MINIMIZE_TO_TRAY, Boolean.toString(s.minimizeToTray()));
+        }
+        m.put(SettingsService.RETENTION_DAYS, Integer.toString(s.retentionDays()));
+        m.put(SettingsService.AUTOSTART, Boolean.toString(autostartAvailable() && AutoStart.isEnabled()));
+        return m;
+    }
+
+    /** A chosen library sound that has since been deleted counts as "None". */
+    private String usableCue(String key) {
+        return ctx.library.cueSource(key).isPresent() ? key : AudioLibraryService.CUE_NONE;
+    }
+
+    private boolean isDirty() {
+        return saved != null && !formValues().equals(saved);
+    }
+
+    /** Puts values into the controls without marking anything as changed. */
+    private void apply(Map<String, String> v) {
+        loading = true;
+        duck.setSelected(Boolean.parseBoolean(v.get(SettingsService.DUCK_ENABLED)));
+        duckLevel.setValue(Integer.parseInt(v.get(SettingsService.DUCK_PERCENT)));
+        duckValue.setText(duckLevel.getValue() + "%");
+        fillCues(startSound, v.get(SettingsService.SOUND_START));
+        fillCues(endSound, v.get(SettingsService.SOUND_END));
+        missed.setSelectedItem(SettingsService.MissedPolicy.valueOf(v.get(SettingsService.MISSED_POLICY)));
+        grace.setValue(Integer.parseInt(v.get(SettingsService.MISSED_GRACE_MIN)));
+        clock24.setSelected(Boolean.parseBoolean(v.get(SettingsService.CLOCK_24H)));
+        if (!DeveloperSettings.BACKGROUND_RUNNING_ALWAYS_ON) {
+            tray.setSelected(Boolean.parseBoolean(v.get(SettingsService.MINIMIZE_TO_TRAY)));
+        }
+        retention.setValue(Integer.parseInt(v.get(SettingsService.RETENTION_DAYS)));
+        boolean autoOk = autostartAvailable();
+        autostart.setEnabled(autoOk);
+        autostart.setSelected(autoOk && Boolean.parseBoolean(v.get(SettingsService.AUTOSTART)));
+        loading = false;
+        updateState();
+    }
+
+    /** Rebuilds a sound list from the built-in chimes and the audio library, and selects {@code key}. */
+    private void fillCues(JComboBox<Cue> box, String key) {
+        List<Cue> cues = new ArrayList<>();
+        cues.add(new Cue(AudioLibraryService.CUE_NONE, "None"));
+        cues.add(new Cue(AudioLibraryService.CUE_CHIME_RISING, "Rising chime (built-in)"));
+        cues.add(new Cue(AudioLibraryService.CUE_CHIME_FALLING, "Falling chime (built-in)"));
+        for (AudioItem item : ctx.library.list()) {
+            cues.add(new Cue(AudioLibraryService.cueKeyOf(item), item.displayName()));
+        }
+        box.setModel(new DefaultComboBoxModel<>(cues.toArray(new Cue[0])));
+        Cue selected = cues.get(0);
+        for (Cue c : cues) {
+            if (c.key().equals(key)) {
+                selected = c;
+                break;
+            }
+        }
+        box.setSelectedItem(selected);
+    }
+
     // ---- state ------------------------------------------------------------------------------------
 
     @Override
     protected void refresh() {
-        loading = true;
-        SettingsService s = ctx.settings;
-        duck.setSelected(s.duckEnabled());
-        duckLevel.setValue(s.duckPercent());
-        duckLevel.setEnabled(s.duckEnabled());
-        duckValue.setText(s.duckPercent() + "%");
-        fillCues(startSound, s.startSound());
-        fillCues(endSound, s.endSound());
-        missed.setSelectedItem(s.missedPolicy());
-        grace.setValue(s.graceMinutes());
-        grace.setEnabled(s.missedPolicy() == SettingsService.MissedPolicy.GRACE);
-        clock24.setSelected(s.clock24());
-        tray.setSelected(s.minimizeToTray());
-        boolean autoOk = Os.isWindows() && AutoStart.isSupported();
-        autostart.setEnabled(autoOk);
-        autostart.setSelected(autoOk && AutoStart.isEnabled());
-        retention.setValue(s.retentionDays());
-        loading = false;
+        // Edits that were not saved yet survive a refresh (for example when an audio file is imported).
+        boolean keepEdits = isDirty();
+        Map<String, String> shown = keepEdits ? formValues() : storedValues();
+        saved = storedValues();
+        apply(shown);
+    }
+
+    /** Enables and labels the controls that depend on the current form values. */
+    private void updateState() {
+        duckLevel.setEnabled(duck.isSelected());
+        grace.setEnabled(missed.getSelectedItem() == SettingsService.MissedPolicy.GRACE);
+
+        boolean dirty = isDirty();
+        save.setEnabled(dirty);
+        if (dirty) {
+            pending.setIcon(Ui.dot(Theme.WARNING, 16));
+            pending.setIconTextGap(8);
+            pending.setText("You have unsaved changes");
+        } else {
+            pending.setIcon(null);
+            pending.setText("No unsaved changes");
+        }
+        syncPreviewButtons();
     }
 
     private void wire() {
-        SettingsService s = ctx.settings;
-        duck.addActionListener(e -> {
-            if (!loading) {
-                s.setBool(SettingsService.DUCK_ENABLED, duck.isSelected());
-            }
-        });
+        duck.addActionListener(e -> changed());
         duckLevel.addChangeListener(e -> {
             duckValue.setText(duckLevel.getValue() + "%");
-            if (!loading && !duckLevel.getValueIsAdjusting()) {
-                s.setInt(SettingsService.DUCK_PERCENT, duckLevel.getValue());
-            }
+            changed();
         });
-        startSound.addActionListener(e -> {
-            if (!loading && startSound.getSelectedItem() instanceof Cue c) {
-                s.set(SettingsService.SOUND_START, c.key());
-            }
-        });
-        endSound.addActionListener(e -> {
-            if (!loading && endSound.getSelectedItem() instanceof Cue c) {
-                s.set(SettingsService.SOUND_END, c.key());
-            }
-        });
-        missed.addActionListener(e -> {
-            if (!loading && missed.getSelectedItem() instanceof SettingsService.MissedPolicy p) {
-                s.set(SettingsService.MISSED_POLICY, p.name());
-            }
-        });
-        grace.addChangeListener(e -> {
-            if (!loading) {
-                s.setInt(SettingsService.MISSED_GRACE_MIN, (Integer) grace.getValue());
-            }
-        });
-        clock24.addActionListener(e -> {
-            if (!loading) {
-                s.setBool(SettingsService.CLOCK_24H, clock24.isSelected());
-                Toast.info(this, "Time format updated");
-            }
-        });
-        tray.addActionListener(e -> {
-            if (!loading) {
-                s.setBool(SettingsService.MINIMIZE_TO_TRAY, tray.isSelected());
-            }
-        });
-        retention.addChangeListener(e -> {
-            if (!loading) {
-                s.setInt(SettingsService.RETENTION_DAYS, (Integer) retention.getValue());
-            }
-        });
-        autostart.addActionListener(e -> {
-            if (loading) {
+        startSound.addActionListener(e -> soundChanged(listenStart));
+        endSound.addActionListener(e -> soundChanged(listenEnd));
+        missed.addActionListener(e -> changed());
+        grace.addChangeListener(e -> changed());
+        clock24.addActionListener(e -> changed());
+        tray.addActionListener(e -> changed());
+        retention.addChangeListener(e -> changed());
+        autostart.addActionListener(e -> changed());
+        save.addActionListener(e -> save());
+        reset.addActionListener(e -> resetToDefaults());
+    }
+
+    private void changed() {
+        if (!loading) {
+            updateState();
+        }
+    }
+
+    private void soundChanged(JButton listen) {
+        if (loading) {
+            return;
+        }
+        if (previewing == listen) {
+            ctx.preview.stop(); // a different sound was picked while this one was playing
+        }
+        updateState();
+    }
+
+    // ---- save and reset -----------------------------------------------------------------------------
+
+    private void save() {
+        Map<String, String> form = formValues();
+        boolean autoOk = autostartAvailable();
+        boolean wantAuto = Boolean.parseBoolean(form.get(SettingsService.AUTOSTART));
+        boolean hadAuto = Boolean.parseBoolean(saved.get(SettingsService.AUTOSTART));
+        if (autoOk && wantAuto != hadAuto) {
+            try {
+                AutoStart.set(wantAuto);
+            } catch (RuntimeException ex) {
+                autostart.setSelected(hadAuto);
+                updateState();
+                Dialogs.error(this, "Cannot change startup setting", String.valueOf(ex.getMessage()));
                 return;
             }
+        }
+        if (!autoOk) {
+            form.remove(SettingsService.AUTOSTART);
+        }
+        ctx.settings.saveAll(form);
+        saved = storedValues();
+        updateState();
+        Toast.info(this, "Settings saved");
+    }
+
+    private void resetToDefaults() {
+        if (!Dialogs.confirm(this, "Reset to defaults",
+                "Reset every setting on this page to its default value?\nYour current saved settings will be replaced.",
+                "Reset", true)) {
+            return;
+        }
+        if (previewing != null) {
+            ctx.preview.stop();
+        }
+        if (autostartAvailable() && AutoStart.isEnabled() != DeveloperSettings.DEFAULT_AUTOSTART) {
             try {
-                AutoStart.set(autostart.isSelected());
-                s.setBool(SettingsService.AUTOSTART, autostart.isSelected());
+                AutoStart.set(DeveloperSettings.DEFAULT_AUTOSTART);
             } catch (RuntimeException ex) {
-                autostart.setSelected(!autostart.isSelected());
                 Dialogs.error(this, "Cannot change startup setting", String.valueOf(ex.getMessage()));
             }
-        });
+        }
+        ctx.settings.resetToDefaults();
+        if (autostartAvailable()) {
+            ctx.settings.setQuietly(SettingsService.AUTOSTART, Boolean.toString(AutoStart.isEnabled()));
+        }
+        saved = storedValues();
+        apply(saved);
+        Toast.notice(this, "Settings were reset to their defaults");
+    }
+
+    // ---- previewing the opening and closing sounds -------------------------------------------------
+
+    /** Starts the chosen sound on this computer's default output, or stops it if it is already playing. */
+    private void togglePreview(JComboBox<Cue> box, JButton listen) {
+        if (previewing == listen && ctx.preview.state() != PreviewService.State.STOPPED) {
+            ctx.preview.stop();
+            return;
+        }
+        Optional<AudioPlayer.Source> source = box.getSelectedItem() instanceof Cue c
+                ? ctx.library.cueSource(c.key()) : Optional.empty();
+        if (source.isEmpty()) {
+            Toast.notice(this, "Choose a sound to preview it");
+            return;
+        }
+        previewing = listen;
+        ctx.preview.playSource(source.get(), msg -> SwingUtilities.invokeLater(() -> Toast.error(this, msg)));
+        syncPreviewButtons();
+    }
+
+    /** Each preview button shows Stop while its own sound plays, and is off when "None" is chosen. */
+    private void syncPreviewButtons() {
+        boolean playing = previewing != null && ctx.preview.state() != PreviewService.State.STOPPED
+                && ctx.preview.currentId() == -1;
+        if (!playing) {
+            previewing = null;
+        }
+        syncPreviewButton(listenStart, startSound);
+        syncPreviewButton(listenEnd, endSound);
+    }
+
+    private void syncPreviewButton(JButton listen, JComboBox<Cue> box) {
+        boolean stopMode = previewing == listen;
+        listen.setIcon(stopMode ? Icons.of(Glyph.STOP, 18, Theme.DANGER) : Icons.of(Glyph.PLAY, 18, Theme.TEXT_MUTED));
+        listen.setToolTipText(stopMode ? "Stop the preview" : "Preview on this computer's default output");
+        listen.setEnabled(stopMode || !cueKey(box).isEmpty());
     }
 
     private void openDataFolder() {

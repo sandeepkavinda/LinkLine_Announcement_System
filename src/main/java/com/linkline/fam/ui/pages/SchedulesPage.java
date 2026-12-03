@@ -355,7 +355,14 @@ public final class SchedulesPage extends Page {
         }
         boolean enable = !s.isEnabled();
         Async.run(() -> ctx.schedules.setEnabled(s, enable),
-                () -> Toast.info(this, "“" + s.getName() + "” is now " + (enable ? "active" : "inactive")),
+                () -> {
+                    String msg = "“" + s.getName() + "” is now " + (enable ? "active" : "inactive");
+                    if (enable) {
+                        Toast.info(this, msg);
+                    } else {
+                        Toast.notice(this, msg); // switching off is not a "success"
+                    }
+                },
                 e -> Dialogs.error(this, "Cannot change schedule", String.valueOf(e.getMessage())));
     }
 
@@ -369,7 +376,7 @@ public final class SchedulesPage extends Page {
                 "Play “" + s.getName() + "” now through\n" + out + "?", "Play now", false)) {
             return;
         }
-        Async.run(() -> ctx.schedules.playNow(s), () -> Toast.info(this, "Playing “" + s.getName() + "”"),
+        Async.run(() -> ctx.schedules.playNow(s), () -> Toast.notice(this, "Playing “" + s.getName() + "”"),
                 e -> Dialogs.error(this, "Cannot play", String.valueOf(e.getMessage())));
     }
 

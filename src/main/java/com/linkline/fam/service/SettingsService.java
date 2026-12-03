@@ -1,7 +1,9 @@
 package com.linkline.fam.service;
 
+import com.linkline.fam.DeveloperSettings;
 import com.linkline.fam.db.SettingsRepository;
 import com.linkline.fam.util.Fmt;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -147,45 +149,81 @@ public final class SettingsService {
     }
 
     public boolean duckEnabled() {
-        return getBool(DUCK_ENABLED, true);
+        return getBool(DUCK_ENABLED, DeveloperSettings.DEFAULT_DUCK_ENABLED);
     }
 
     /** Percentage of the original volume that other applications are lowered to (default 50). */
     public int duckPercent() {
-        return Math.max(5, Math.min(95, getInt(DUCK_PERCENT, 50)));
+        return Math.max(5, Math.min(95, getInt(DUCK_PERCENT, DeveloperSettings.DEFAULT_DUCK_PERCENT)));
     }
 
     public MissedPolicy missedPolicy() {
         try {
-            return MissedPolicy.valueOf(get(MISSED_POLICY, MissedPolicy.GRACE.name()));
+            return MissedPolicy.valueOf(get(MISSED_POLICY, DeveloperSettings.DEFAULT_MISSED_POLICY));
         } catch (IllegalArgumentException e) {
             return MissedPolicy.GRACE;
         }
     }
 
     public int graceMinutes() {
-        return Math.max(1, Math.min(720, getInt(MISSED_GRACE_MIN, 10)));
+        return Math.max(1, Math.min(720, getInt(MISSED_GRACE_MIN, DeveloperSettings.DEFAULT_GRACE_MINUTES)));
     }
 
     public boolean clock24() {
-        return getBool(CLOCK_24H, false);
+        return getBool(CLOCK_24H, DeveloperSettings.DEFAULT_CLOCK_24H);
     }
 
+    /** Always true when the developer has locked background running (see {@link DeveloperSettings}). */
     public boolean minimizeToTray() {
-        return getBool(MINIMIZE_TO_TRAY, true);
+        return DeveloperSettings.BACKGROUND_RUNNING_ALWAYS_ON
+                || getBool(MINIMIZE_TO_TRAY, DeveloperSettings.DEFAULT_MINIMIZE_TO_TRAY);
+    }
+
+    public boolean autostartDefault() {
+        return DeveloperSettings.DEFAULT_AUTOSTART;
     }
 
     /** The opening sound's key: empty for none, a built-in chime or {@code audio:<id>}. */
     public String startSound() {
-        return get(SOUND_START, "");
+        return get(SOUND_START, DeveloperSettings.DEFAULT_START_SOUND);
     }
 
     /** The closing sound's key, in the same form as {@link #startSound()}. */
     public String endSound() {
-        return get(SOUND_END, "");
+        return get(SOUND_END, DeveloperSettings.DEFAULT_END_SOUND);
     }
 
     public int retentionDays() {
-        return Math.max(7, getInt(RETENTION_DAYS, 365));
+        return Math.max(7, getInt(RETENTION_DAYS, DeveloperSettings.DEFAULT_RETENTION_DAYS));
+    }
+
+    // ---- saving several settings at once ----------------------------------------------------
+
+    /** The developer's default value for every setting the Settings page edits. */
+    public Map<String, String> defaults() {
+        Map<String, String> m = new LinkedHashMap<>();
+        m.put(DUCK_ENABLED, Boolean.toString(DeveloperSettings.DEFAULT_DUCK_ENABLED));
+        m.put(DUCK_PERCENT, Integer.toString(DeveloperSettings.DEFAULT_DUCK_PERCENT));
+        m.put(SOUND_START, DeveloperSettings.DEFAULT_START_SOUND);
+        m.put(SOUND_END, DeveloperSettings.DEFAULT_END_SOUND);
+        m.put(MISSED_POLICY, DeveloperSettings.DEFAULT_MISSED_POLICY);
+        m.put(MISSED_GRACE_MIN, Integer.toString(DeveloperSettings.DEFAULT_GRACE_MINUTES));
+        m.put(CLOCK_24H, Boolean.toString(DeveloperSettings.DEFAULT_CLOCK_24H));
+        if (!DeveloperSettings.BACKGROUND_RUNNING_ALWAYS_ON) {
+            m.put(MINIMIZE_TO_TRAY, Boolean.toString(DeveloperSettings.DEFAULT_MINIMIZE_TO_TRAY));
+        }
+        m.put(RETENTION_DAYS, Integer.toString(DeveloperSettings.DEFAULT_RETENTION_DAYS));
+        return m;
+    }
+
+    /** Stores all the values, then tells the UI once. */
+    public void saveAll(Map<String, String> values) {
+        values.forEach(this::setQuietly);
+        Fmt.setClock24(clock24());
+        bus.publish(EventBus.Topic.SETTINGS);
+    }
+
+    public void resetToDefaults() {
+        saveAll(defaults());
     }
 }

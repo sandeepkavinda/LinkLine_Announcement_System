@@ -197,7 +197,7 @@ public final class MainFrame extends JFrame {
         stopButton.setVisible(false);
         stopButton.addActionListener(e -> {
             Async.run(ctx.announcements::stopCurrent);
-            Toast.info(this, "Stopping the announcement…");
+            Toast.notice(this, "Stopping the announcement…");
         });
 
         JButton test = Ui.button("Test", Glyph.PLAY, Ui.Kind.GHOST);
@@ -207,7 +207,7 @@ public final class MainFrame extends JFrame {
             if (Dialogs.confirm(this, "Test announcement",
                     "FAM will play a short test chime through\n" + out + "\n\nOther applications are lowered while it plays.",
                     "Play test", false)) {
-                Async.run(() -> ctx.announcements.enqueueTest(null), () -> Toast.info(this, "Test announcement sent"),
+                Async.run(() -> ctx.announcements.enqueueTest(null), () -> Toast.notice(this, "Test announcement sent"),
                         err -> Dialogs.error(this, "Test failed", String.valueOf(err.getMessage())));
             }
         });

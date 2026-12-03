@@ -238,7 +238,7 @@ public final class DashboardPage extends Page {
         stopButton.setVisible(false);
         stopButton.addActionListener(e -> {
             Async.run(ctx.announcements::stopCurrent);
-            Toast.info(this, "Stopping the announcement…");
+            Toast.notice(this, "Stopping the announcement…");
         });
         JPanel foot = Ui.transparent(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 0, 0));
         foot.add(test);
@@ -495,7 +495,7 @@ public final class DashboardPage extends Page {
                 "Play test", false)) {
             return;
         }
-        Async.run(() -> ctx.announcements.enqueueTest(null), () -> Toast.info(this, "Test announcement sent"),
+        Async.run(() -> ctx.announcements.enqueueTest(null), () -> Toast.notice(this, "Test announcement sent"),
                 e -> Dialogs.error(this, "Test failed", String.valueOf(e.getMessage())));
     }
 }

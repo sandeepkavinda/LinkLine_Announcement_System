@@ -235,7 +235,7 @@ public final class DevicesPage extends Page {
         if (Dialogs.confirm(this, "Test announcement output",
                 "FAM will play a short test chime through\n" + out + "\n\nOther applications are lowered while it plays.",
                 "Play test", false)) {
-            Async.run(() -> ctx.announcements.enqueueTest(null), () -> Toast.info(this, "Test chime sent"),
+            Async.run(() -> ctx.announcements.enqueueTest(null), () -> Toast.notice(this, "Test chime sent"),
                     e -> Dialogs.error(this, "Test failed", String.valueOf(e.getMessage())));
         }
     }

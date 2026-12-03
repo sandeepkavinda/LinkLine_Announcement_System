@@ -25,19 +25,32 @@ public final class Toast {
     private Toast() {
     }
 
+    private enum Kind { SUCCESS, NOTICE, ERROR }
+
+    /** Something finished successfully: green, with a tick. */
     public static void info(Component anchor, String message) {
-        show(anchor, message, false);
+        show(anchor, message, Kind.SUCCESS);
+    }
+
+    /** Neutral information or progress ("Importing…", "Stopping…"): blue, with an "i", never a tick. */
+    public static void notice(Component anchor, String message) {
+        show(anchor, message, Kind.NOTICE);
     }
 
     public static void error(Component anchor, String message) {
-        show(anchor, message, true);
+        show(anchor, message, Kind.ERROR);
     }
 
     public static void show(Component anchor, String message, boolean error) {
+        show(anchor, message, error ? Kind.ERROR : Kind.SUCCESS);
+    }
+
+    private static void show(Component anchor, String message, Kind kind) {
         if (!SwingUtilities.isEventDispatchThread()) {
-            SwingUtilities.invokeLater(() -> show(anchor, message, error));
+            SwingUtilities.invokeLater(() -> show(anchor, message, kind));
             return;
         }
+        boolean error = kind == Kind.ERROR;
         JRootPane root = anchor == null ? null : SwingUtilities.getRootPane(anchor);
         if (root == null) {
             return;
@@ -46,7 +59,7 @@ public final class Toast {
         if (current != null && current.getParent() != null) {
             current.getParent().remove(current);
         }
-        Color accent = error ? Theme.DANGER : Theme.SUCCESS;
+        Color accent = error ? Theme.DANGER : kind == Kind.NOTICE ? Theme.ACCENT : Theme.SUCCESS;
         JPanel box = new JPanel(new java.awt.BorderLayout(10, 0)) {
             @Override
             protected void paintComponent(Graphics g) {
@@ -62,7 +75,7 @@ public final class Toast {
         };
         box.setOpaque(false);
         box.setBorder(Ui.pad(11, 14, 11, 16));
-        JLabel icon = new JLabel(Icons.of(error ? Glyph.WARN : Glyph.CHECK, 18, accent));
+        JLabel icon = new JLabel(Icons.of(error ? Glyph.WARN : kind == Kind.NOTICE ? Glyph.INFO : Glyph.CHECK, 18, accent));
         JLabel text = Ui.label("<html><body style='width:300px'>" + escape(message) + "</body></html>", 13f, Theme.TEXT,
                 java.awt.Font.PLAIN);
         box.add(icon, java.awt.BorderLayout.WEST);

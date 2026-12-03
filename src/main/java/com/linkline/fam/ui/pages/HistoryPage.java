@@ -104,6 +104,11 @@ public final class HistoryPage extends Page {
                 case 4:
                     return h.trigger().toString();
                 case 5:
+                    if (h.status() == PlayStatus.COMPLETED && h.message() != null
+                            && h.message().contains("Stopped manually")) {
+                        // stopped by hand: neutral, not a success tick
+                        return new Tables.IconText(StatusStyle.marker(PlayStatus.SKIPPED, 20), "Stopped", null, null);
+                    }
                     return new Tables.IconText(StatusStyle.marker(h.status(), 20), h.status().label(),
                             h.status() == PlayStatus.FAILED ? Theme.DANGER
                             : h.status() == PlayStatus.COMPLETED ? Theme.SUCCESS : null, null);

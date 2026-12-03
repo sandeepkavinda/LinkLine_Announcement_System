@@ -36,7 +36,7 @@ public final class AudioActions {
         if (files.isEmpty()) {
             return;
         }
-        Toast.info(parent, files.size() == 1 ? "Importing " + files.get(0).getFileName() + "…"
+        Toast.notice(parent, files.size() == 1 ? "Importing " + files.get(0).getFileName() + "…"
                 : "Importing " + files.size() + " files…");
         Async.run(() -> ctx.library.importFiles(files), result -> {
             if (!result.errors().isEmpty()) {

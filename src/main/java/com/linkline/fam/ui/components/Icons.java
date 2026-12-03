@@ -18,7 +18,7 @@ public final class Icons {
 
     public enum Glyph {
         DASHBOARD, CALENDAR, MUSIC, SPEAKER, HISTORY, SLIDERS, PLAY, PAUSE, STOP, PLUS, TRASH, EDIT,
-        REFRESH, SEARCH, CHECK, WAVE, IMPORT, CLOCK, USER, WARN, CLOSE, FOLDER, EXPORT, MINUS, COPY, POWER
+        REFRESH, SEARCH, CHECK, WAVE, IMPORT, CLOCK, USER, WARN, CLOSE, FOLDER, EXPORT, MINUS, COPY, POWER, INFO
     }
 
     private Icons() {
@@ -197,6 +197,11 @@ public final class Icons {
             case SEARCH:
                 g.draw(new Ellipse2D.Double(4, 4, 12, 12));
                 g.draw(line(14.5, 14.5, 20, 20));
+                break;
+            case INFO:
+                g.draw(new Ellipse2D.Double(3, 3, 18, 18));
+                g.draw(line(12, 11, 12, 16.5));
+                g.fill(new Ellipse2D.Double(11, 7, 2, 2));
                 break;
             case CHECK: {
                 Path2D p = new Path2D.Double();
