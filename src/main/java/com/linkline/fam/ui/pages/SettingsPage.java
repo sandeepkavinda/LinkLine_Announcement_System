@@ -22,6 +22,10 @@ import com.linkline.fam.ui.components.Page;
 import com.linkline.fam.util.AppPaths;
 import java.awt.BorderLayout;
 import java.awt.Component;
+import java.awt.Container;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.text.ParseException;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.GridBagConstraints;
@@ -35,6 +39,7 @@ import java.util.Optional;
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
 import javax.swing.DefaultComboBoxModel;
+import javax.swing.JFormattedTextField;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
@@ -45,6 +50,7 @@ import javax.swing.JSlider;
 import javax.swing.JSpinner;
 import javax.swing.SpinnerNumberModel;
 import javax.swing.SwingUtilities;
+import javax.swing.text.DefaultFormatter;
 
 /**
  * Application preferences. Changes are held on this page until "Save changes" is pressed;
@@ -169,6 +175,13 @@ public final class SettingsPage extends Page {
         add(Ui.scroll(wrap), BorderLayout.CENTER);
         add(buildActionBar(), BorderLayout.SOUTH);
 
+        // Number boxes take effect as soon as a valid number is typed, and clicking an empty part of the
+        // page lets go of the box (Save and the other buttons never take keyboard focus themselves).
+        liveCommit(grace);
+        liveCommit(retention);
+        setFocusable(true);
+        releaseFocusOnClick(this);
+
         wire();
         refreshOn(EventBus.Topic.SETTINGS, EventBus.Topic.AUDIO);
         unsubscribePreview = ctx.bus.subscribe(EventBus.Topic.PREVIEW, this::syncPreviewButtons);
@@ -211,6 +224,48 @@ public final class SettingsPage extends Page {
         bar.add(buttons, BorderLayout.EAST);
         reset.setToolTipText("Restore every setting on this page to its default value");
         return bar;
+    }
+
+    /** Makes a number box register each valid number while it is typed, not only on Enter or Tab. */
+    private static void liveCommit(JSpinner spinner) {
+        if (spinner.getEditor() instanceof JSpinner.DefaultEditor editor) {
+            JFormattedTextField field = editor.getTextField();
+            if (field.getFormatter() instanceof DefaultFormatter f) {
+                f.setCommitsOnValidEdit(true);
+            }
+            field.setFocusLostBehavior(JFormattedTextField.COMMIT_OR_REVERT);
+        }
+    }
+
+    /** Applies whatever is typed in the number boxes (used right before saving). */
+    private void commitTypedNumbers() {
+        for (JSpinner spinner : new JSpinner[] {grace, retention}) {
+            try {
+                spinner.commitEdit();
+            } catch (ParseException ignored) {
+                // not a valid number: the box goes back to its last valid value when it loses focus
+            }
+        }
+    }
+
+    /** A click on a label or empty area moves keyboard focus to the page, ending any text editing. */
+    private void releaseFocusOnClick(Container container) {
+        for (Component child : container.getComponents()) {
+            if (child instanceof JPanel || child instanceof JLabel) {
+                child.addMouseListener(new MouseAdapter() {
+                    @Override
+                    public void mousePressed(MouseEvent e) {
+                        requestFocusInWindow();
+                    }
+                });
+            }
+            if (child instanceof Container c && !(child instanceof JSpinner) && !(child instanceof JComboBox)
+                    && !(child instanceof javax.swing.JScrollPane)) {
+                releaseFocusOnClick(c);
+            } else if (child instanceof javax.swing.JScrollPane sp) {
+                releaseFocusOnClick(sp.getViewport());
+            }
+        }
     }
 
     private JPanel soundRow(JComboBox<Cue> box, JButton listen) {
@@ -437,6 +492,8 @@ public final class SettingsPage extends Page {
     // ---- save and reset -----------------------------------------------------------------------------
 
     private void save() {
+        commitTypedNumbers();
+        requestFocusInWindow(); // leave the number box so nothing typed is left behind
         Map<String, String> form = formValues();
         boolean autoOk = autostartAvailable();
         boolean wantAuto = Boolean.parseBoolean(form.get(SettingsService.AUTOSTART));
