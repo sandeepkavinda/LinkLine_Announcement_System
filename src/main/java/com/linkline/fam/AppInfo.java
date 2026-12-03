@@ -4,7 +4,8 @@ package com.linkline.fam;
 public final class AppInfo {
 
     public static final String COMPANY = "Link Line Embroidery";
-    public static final String NAME = COMPANY + " Announcement Management System";
+    public static final String SYSTEM = "Announcement Management System";
+    public static final String NAME = COMPANY + " " + SYSTEM;
     public static final String PRODUCT = "Factory Announcement Manager";
     public static final String SHORT_NAME = "FAM";
     public static final String SUBTITLE = "Intelligent Factory Announcement Management";

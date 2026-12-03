@@ -1,6 +1,8 @@
 package com.linkline.fam.service;
 
 import com.linkline.fam.audio.AudioFiles;
+import com.linkline.fam.audio.AudioPlayer;
+import com.linkline.fam.audio.Chime;
 import com.linkline.fam.db.AudioRepository;
 import com.linkline.fam.db.ScheduleRepository;
 import com.linkline.fam.model.AudioItem;
@@ -50,6 +52,48 @@ public final class AudioLibraryService {
         this.audio = audio;
         this.schedules = schedules;
         this.bus = bus;
+    }
+
+    /** Setting values for the opening and closing sounds. */
+    public static final String CUE_NONE = "";
+    public static final String CUE_CHIME_RISING = "chime:rising";
+    public static final String CUE_CHIME_FALLING = "chime:falling";
+    public static final String CUE_AUDIO_PREFIX = "audio:";
+
+    public static String cueKeyOf(AudioItem item) {
+        return CUE_AUDIO_PREFIX + item.id();
+    }
+
+    /**
+     * Resolves an opening/closing sound setting to something playable.
+     *
+     * @return the source, or empty when no sound is chosen or the chosen library file is gone
+     */
+    public Optional<AudioPlayer.Source> cueSource(String key) {
+        if (key == null || key.isBlank()) {
+            return Optional.empty();
+        }
+        switch (key) {
+            case CUE_CHIME_RISING:
+                return Optional.of(Chime::openRising);
+            case CUE_CHIME_FALLING:
+                return Optional.of(Chime::open);
+            default:
+                break;
+        }
+        if (key.startsWith(CUE_AUDIO_PREFIX)) {
+            try {
+                long id = Long.parseLong(key.substring(CUE_AUDIO_PREFIX.length()));
+                Optional<AudioItem> item = audio.find(id);
+                if (item.isPresent() && fileExists(item.get())) {
+                    Path file = fileOf(item.get());
+                    return Optional.of(() -> AudioFiles.open(file));
+                }
+            } catch (NumberFormatException e) {
+                LOG.log(Level.INFO, "Ignoring unreadable sound setting: " + key);
+            }
+        }
+        return Optional.empty();
     }
 
     public List<AudioItem> list() {

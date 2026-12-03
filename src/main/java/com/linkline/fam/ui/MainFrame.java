@@ -115,20 +115,40 @@ public final class MainFrame extends JFrame {
         side.setLayout(new BoxLayout(side, BoxLayout.Y_AXIS));
         side.setBorder(javax.swing.BorderFactory.createCompoundBorder(
                 javax.swing.BorderFactory.createMatteBorder(0, 0, 0, 1, Theme.BORDER_SOFT), Ui.pad(18, 14, 14, 14)));
-        side.setPreferredSize(new Dimension(264, 100));
+        side.setPreferredSize(new Dimension(276, 100));
 
-        JPanel brand = Ui.transparent(new BorderLayout(12, 0));
-        JLabel logo = new JLabel(new ImageIcon(AppIcon.image(40)));
-        JPanel names = Ui.transparent(new java.awt.GridLayout(2, 1, 0, 0));
-        names.add(Ui.label(AppInfo.COMPANY, 14.5f, Theme.TEXT, Font.BOLD));
-        names.add(Ui.label(AppInfo.SHORT_NAME + " · " + AppInfo.PRODUCT, 11f, Theme.TEXT_MUTED, Font.PLAIN));
-        brand.add(logo, BorderLayout.WEST);
-        brand.add(names, BorderLayout.CENTER);
+        // The company and system name sit on a softly lit plate: noticeable, not loud.
+        JPanel brand = new JPanel(new BorderLayout()) {
+            @Override
+            protected void paintComponent(java.awt.Graphics g) {
+                java.awt.Graphics2D g2 = (java.awt.Graphics2D) g.create();
+                g2.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+                java.awt.geom.RoundRectangle2D plate =
+                        new java.awt.geom.RoundRectangle2D.Double(0.5, 0.5, getWidth() - 1, getHeight() - 1, 16, 16);
+                g2.setPaint(new java.awt.GradientPaint(0, 0, Theme.alpha(Theme.ACCENT, 34),
+                        getWidth(), 0, Theme.alpha(Theme.ACCENT, 6)));
+                g2.fill(plate);
+                g2.setColor(Theme.alpha(Theme.ACCENT, 70));
+                g2.draw(plate);
+                g2.dispose();
+                super.paintComponent(g);
+            }
+        };
+        brand.setOpaque(false);
+        brand.setBorder(Ui.pad(10, 12, 10, 10));
+        JLabel logo = new JLabel(new ImageIcon(AppIcon.image(38)));
+        JPanel top = Ui.transparent(new BorderLayout(12, 0));
+        top.add(logo, BorderLayout.WEST);
+        top.add(Ui.label(AppInfo.COMPANY, 15f, Theme.TEXT, Font.BOLD), BorderLayout.CENTER);
+        JLabel system = Ui.label(AppInfo.SYSTEM, 11f, Theme.ACCENT_HOVER, Font.PLAIN);
+        system.setBorder(Ui.pad(8, 0, 0, 0));
+        brand.add(top, BorderLayout.NORTH);
+        brand.add(system, BorderLayout.SOUTH);
         brand.setAlignmentX(0f);
-        brand.setMaximumSize(new Dimension(Integer.MAX_VALUE, 44));
-        brand.setToolTipText(AppInfo.SUBTITLE);
+        brand.setMaximumSize(new Dimension(Integer.MAX_VALUE, 84));
+        brand.setToolTipText(AppInfo.SHORT_NAME + " · " + AppInfo.PRODUCT + " — " + AppInfo.SUBTITLE);
         side.add(brand);
-        side.add(Ui.vgap(26));
+        side.add(Ui.vgap(22));
 
         String[] labels = {"Dashboard", "Announcement Schedules", "Audio Library", "Audio Devices",
             "Announcement History", "Settings"};
@@ -147,7 +167,8 @@ public final class MainFrame extends JFrame {
         foot.setAlignmentX(0f);
         foot.setMaximumSize(new Dimension(Integer.MAX_VALUE, 56));
         foot.add(sidebarStatus, BorderLayout.NORTH);
-        foot.add(Ui.label("Version " + AppInfo.VERSION, 11.5f, Theme.TEXT_FAINT, Font.PLAIN), BorderLayout.SOUTH);
+        foot.add(Ui.label(AppInfo.SHORT_NAME + " · Version " + AppInfo.VERSION, 11.5f, Theme.TEXT_FAINT, Font.PLAIN),
+                BorderLayout.SOUTH);
         foot.setBorder(Ui.pad(0, 6, 0, 0));
         side.add(foot);
         return side;

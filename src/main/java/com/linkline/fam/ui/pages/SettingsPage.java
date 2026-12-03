@@ -2,8 +2,10 @@ package com.linkline.fam.ui.pages;
 
 import com.linkline.fam.AppContext;
 import com.linkline.fam.AppInfo;
+import com.linkline.fam.model.AudioItem;
 import com.linkline.fam.platform.AutoStart;
 import com.linkline.fam.platform.Os;
+import com.linkline.fam.service.AudioLibraryService;
 import com.linkline.fam.service.EventBus;
 import com.linkline.fam.service.SettingsService;
 import com.linkline.fam.ui.Dialogs;
@@ -21,6 +23,7 @@ import java.awt.Font;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
+import java.util.Optional;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
@@ -30,16 +33,27 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JSlider;
 import javax.swing.JSpinner;
+import javax.swing.SwingUtilities;
 import javax.swing.SpinnerNumberModel;
 
 /** Application preferences. Every change is saved immediately. */
 public final class SettingsPage extends Page {
+
+    /** One entry in the opening/closing sound lists. */
+    private record Cue(String key, String label) {
+        @Override
+        public String toString() {
+            return label;
+        }
+    }
 
     private final JCheckBox duck = new JCheckBox("Lower other applications while an announcement plays");
     private final JSlider duckLevel = new JSlider(5, 95, 50);
     private final JLabel duckValue = Ui.label("50%", 13f, Theme.TEXT, Font.BOLD);
     private final JComboBox<SettingsService.MissedPolicy> missed = Ui.combo(SettingsService.MissedPolicy.values());
     private final JSpinner grace = new JSpinner(new SpinnerNumberModel(10, 1, 720, 1));
+    private final JComboBox<Cue> startSound = Ui.combo(new Cue[0]);
+    private final JComboBox<Cue> endSound = Ui.combo(new Cue[0]);
     private final JCheckBox clock24 = new JCheckBox("Use 24-hour time");
     private final JCheckBox tray = new JCheckBox("Keep running in the system tray when the window is closed");
     private final JCheckBox autostart = new JCheckBox("Start FAM when I sign in to Windows");
@@ -66,6 +80,15 @@ public final class SettingsPage extends Page {
         row(volume, "Lowered volume",
                 "Other applications play at this share of their normal volume during an announcement.", level);
         column.add(volume);
+
+        // ---- opening and closing sounds
+        column.add(Ui.vgap(16));
+        Card sounds = section("Announcement sounds");
+        row(sounds, "Opening sound",
+                "Played once before each announcement, through the announcement output.", soundRow(startSound));
+        row(sounds, "Closing sound",
+                "Played once after each announcement. Choose “None” to play no sound.", soundRow(endSound));
+        column.add(sounds);
 
         // ---- missed announcements
         column.add(Ui.vgap(16));
@@ -111,7 +134,7 @@ public final class SettingsPage extends Page {
         add(Ui.scroll(wrap), BorderLayout.CENTER);
 
         wire();
-        refreshOn(EventBus.Topic.SETTINGS);
+        refreshOn(EventBus.Topic.SETTINGS, EventBus.Topic.AUDIO);
     }
 
     @Override
@@ -122,6 +145,46 @@ public final class SettingsPage extends Page {
     @Override
     public String subtitle() {
         return "Preferences are saved as you change them";
+    }
+
+    private JPanel soundRow(JComboBox<Cue> box) {
+        JPanel p = Ui.transparent(new java.awt.FlowLayout(java.awt.FlowLayout.RIGHT, 8, 0));
+        box.setPreferredSize(new Dimension(250, 34));
+        JButton listen = Ui.iconButton(Glyph.PLAY, "Preview on this computer's default output");
+        listen.addActionListener(e -> previewCue(box));
+        p.add(box);
+        p.add(listen);
+        return p;
+    }
+
+    private void previewCue(JComboBox<Cue> box) {
+        Optional<com.linkline.fam.audio.AudioPlayer.Source> source = box.getSelectedItem() instanceof Cue c
+                ? ctx.library.cueSource(c.key()) : Optional.empty();
+        if (source.isEmpty()) {
+            Toast.info(this, "Choose a sound to preview it");
+            return;
+        }
+        ctx.preview.playSource(source.get(), msg -> SwingUtilities.invokeLater(() -> Toast.error(this, msg)));
+    }
+
+    /** Rebuilds a sound list from the built-in chimes and the audio library, and selects {@code key}. */
+    private void fillCues(JComboBox<Cue> box, String key) {
+        java.util.List<Cue> cues = new java.util.ArrayList<>();
+        cues.add(new Cue(AudioLibraryService.CUE_NONE, "None"));
+        cues.add(new Cue(AudioLibraryService.CUE_CHIME_RISING, "Rising chime (built-in)"));
+        cues.add(new Cue(AudioLibraryService.CUE_CHIME_FALLING, "Falling chime (built-in)"));
+        for (AudioItem item : ctx.library.list()) {
+            cues.add(new Cue(AudioLibraryService.cueKeyOf(item), item.displayName()));
+        }
+        box.setModel(new javax.swing.DefaultComboBoxModel<>(cues.toArray(new Cue[0])));
+        Cue selected = cues.get(0); // a sound that was deleted from the library shows as "None"
+        for (Cue c : cues) {
+            if (c.key().equals(key)) {
+                selected = c;
+                break;
+            }
+        }
+        box.setSelectedItem(selected);
     }
 
     private JPanel retentionRow() {
@@ -184,6 +247,8 @@ public final class SettingsPage extends Page {
         duckLevel.setValue(s.duckPercent());
         duckLevel.setEnabled(s.duckEnabled());
         duckValue.setText(s.duckPercent() + "%");
+        fillCues(startSound, s.startSound());
+        fillCues(endSound, s.endSound());
         missed.setSelectedItem(s.missedPolicy());
         grace.setValue(s.graceMinutes());
         grace.setEnabled(s.missedPolicy() == SettingsService.MissedPolicy.GRACE);
@@ -207,6 +272,16 @@ public final class SettingsPage extends Page {
             duckValue.setText(duckLevel.getValue() + "%");
             if (!loading && !duckLevel.getValueIsAdjusting()) {
                 s.setInt(SettingsService.DUCK_PERCENT, duckLevel.getValue());
+            }
+        });
+        startSound.addActionListener(e -> {
+            if (!loading && startSound.getSelectedItem() instanceof Cue c) {
+                s.set(SettingsService.SOUND_START, c.key());
+            }
+        });
+        endSound.addActionListener(e -> {
+            if (!loading && endSound.getSelectedItem() instanceof Cue c) {
+                s.set(SettingsService.SOUND_END, c.key());
             }
         });
         missed.addActionListener(e -> {

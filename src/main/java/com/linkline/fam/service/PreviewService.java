@@ -74,6 +74,35 @@ public final class PreviewService {
         t.start();
     }
 
+    /** Previews a built-in or library sound that is not a table row (the opening/closing sound pickers). */
+    public synchronized void playSource(AudioPlayer.Source source, Consumer<String> onError) {
+        stop();
+        AudioPlayer p = new AudioPlayer();
+        player = p;
+        currentId = -1;
+        state = State.PLAYING;
+        bus.publish(EventBus.Topic.PREVIEW);
+        Thread t = new Thread(() -> {
+            try {
+                p.play(source, null);
+            } catch (Exception e) {
+                LOG.log(Level.INFO, "Sound preview failed", e);
+                onError.accept("Cannot play this sound: " + e.getMessage());
+            } finally {
+                synchronized (PreviewService.this) {
+                    if (player == p) {
+                        player = null;
+                        currentId = -1;
+                        state = State.STOPPED;
+                    }
+                }
+                bus.publish(EventBus.Topic.PREVIEW);
+            }
+        }, "fam-preview");
+        t.setDaemon(true);
+        t.start();
+    }
+
     public synchronized void pause() {
         AudioPlayer p = player;
         if (p != null && state == State.PLAYING) {

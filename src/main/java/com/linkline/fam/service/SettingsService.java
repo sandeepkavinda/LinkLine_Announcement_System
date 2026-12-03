@@ -56,6 +56,9 @@ public final class SettingsService {
     public static final String RETENTION_DAYS = "history.retentionDays";
     public static final String LAST_CHECK = "scheduler.lastCheck";
     public static final String TRAY_HINT_SHOWN = "app.trayHintShown";
+    /** Sound played before / after every announcement; see AudioLibraryService.cueSource for the values. */
+    public static final String SOUND_START = "sound.start";
+    public static final String SOUND_END = "sound.end";
 
     private final SettingsRepository repo;
     private final EventBus bus;
@@ -170,6 +173,16 @@ public final class SettingsService {
 
     public boolean minimizeToTray() {
         return getBool(MINIMIZE_TO_TRAY, true);
+    }
+
+    /** The opening sound's key: empty for none, a built-in chime or {@code audio:<id>}. */
+    public String startSound() {
+        return get(SOUND_START, "");
+    }
+
+    /** The closing sound's key, in the same form as {@link #startSound()}. */
+    public String endSound() {
+        return get(SOUND_END, "");
     }
 
     public int retentionDays() {

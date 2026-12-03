@@ -4,7 +4,10 @@ import java.io.ByteArrayInputStream;
 import javax.sound.sampled.AudioFormat;
 import javax.sound.sampled.AudioInputStream;
 
-/** A built-in two-tone "ding-dong" used for test announcements, so tests need no audio file. */
+/**
+ * Built-in two-tone chimes, so tests and announcement sounds need no audio file: a falling
+ * "ding-dong" (also the test announcement) and a short rising one for opening an announcement.
+ */
 public final class Chime {
 
     private static final float RATE = 44100f;
@@ -13,18 +16,27 @@ public final class Chime {
     }
 
     public static AudioInputStream open() {
-        byte[] pcm = render();
+        return openVariant(false);
+    }
+
+    /** The rising chime: a short, bright two-note rise. */
+    public static AudioInputStream openRising() {
+        return openVariant(true);
+    }
+
+    private static AudioInputStream openVariant(boolean rising) {
+        byte[] pcm = render(rising);
         AudioFormat fmt = new AudioFormat(AudioFormat.Encoding.PCM_SIGNED, RATE, 16, 2, 4, RATE, false);
         return new AudioInputStream(new ByteArrayInputStream(pcm), fmt, pcm.length / 4);
     }
 
     public static long durationMs() {
-        return Math.round(render().length / 4 / RATE * 1000);
+        return Math.round(render(false).length / 4 / RATE * 1000);
     }
 
-    private static byte[] render() {
-        double[] notes = {659.25, 523.25};
-        double[] lengths = {0.75, 1.35};
+    private static byte[] render(boolean rising) {
+        double[] notes = rising ? new double[] {523.25, 659.25} : new double[] {659.25, 523.25};
+        double[] lengths = rising ? new double[] {0.45, 0.95} : new double[] {0.75, 1.35};
         int total = 0;
         for (double l : lengths) {
             total += (int) (l * RATE);

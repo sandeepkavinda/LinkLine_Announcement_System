@@ -29,6 +29,8 @@ public final class AnnouncementService {
 
     private static final Logger LOG = Logger.getLogger(AnnouncementService.class.getName());
     private static final int DEVICE_BUSY_RETRIES = 3;
+    /** Silence between an opening/closing sound and the announcement itself. */
+    private static final long CUE_GAP_MS = 500;
 
     /** One queued announcement. {@code audio == null} means the built-in test chime. */
     public record Job(long historyId, Long scheduleId, String scheduleName, AudioItem audio,
@@ -173,7 +175,7 @@ public final class AnnouncementService {
             }
 
             try {
-                playAll(job, target);
+                playAll(job, target, notes);
                 if (stopRequested) {
                     notes.append("Stopped manually before the end.");
                 }
@@ -195,7 +197,7 @@ public final class AnnouncementService {
         }
     }
 
-    private void playAll(Job job, DeviceService.Target target) throws Exception {
+    private void playAll(Job job, DeviceService.Target target, StringBuilder notes) throws Exception {
         AudioPlayer.Source source;
         if (job.audio() == null) {
             source = Chime::open;
@@ -206,11 +208,47 @@ public final class AnnouncementService {
             }
             source = () -> AudioFiles.open(file);
         }
+        playCue("opening", settings.startSound(), target, notes, false);
         for (int i = 0; i < job.repeatCount() && !stopRequested; i++) {
             playOnce(source, target);
             if (i < job.repeatCount() - 1 && !stopRequested) {
                 sleep(job.repeatGapSec() * 1000L);
             }
+        }
+        playCue("closing", settings.endSound(), target, notes, true);
+    }
+
+    /**
+     * Plays the opening sound (before the announcement) or the closing sound (after it) once per
+     * announcement, not once per repeat. A missing or unreadable sound never stops the announcement.
+     */
+    private void playCue(String which, String key, DeviceService.Target target, StringBuilder notes,
+                         boolean gapBefore) throws Exception {
+        if (key == null || key.isBlank() || stopRequested) {
+            return;
+        }
+        var cue = library.cueSource(key);
+        if (cue.isEmpty()) {
+            notes.append("The ").append(which).append(" sound is not available and was skipped. ");
+            return;
+        }
+        if (gapBefore) {
+            sleep(CUE_GAP_MS);
+        }
+        try {
+            if (!stopRequested) {
+                playOnce(cue.get(), target);
+            }
+        } catch (LineUnavailableException e) {
+            throw e; // the device itself is the problem: let the normal failure handling report it
+        } catch (Exception e) {
+            LOG.log(Level.WARNING, "The " + which + " sound could not be played", e);
+            notes.append("The ").append(which).append(" sound could not be played (")
+                    .append(e.getMessage()).append("). ");
+            return;
+        }
+        if (!gapBefore) {
+            sleep(CUE_GAP_MS);
         }
     }
 

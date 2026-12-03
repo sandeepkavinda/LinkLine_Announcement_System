@@ -5,6 +5,7 @@ import com.linkline.fam.platform.SingleInstance;
 import com.linkline.fam.service.SettingsService;
 import com.linkline.fam.ui.Dialogs;
 import com.linkline.fam.ui.MainFrame;
+import com.linkline.fam.ui.SplashScreen;
 import com.linkline.fam.ui.Theme;
 import com.linkline.fam.ui.Tray;
 import com.linkline.fam.util.AppPaths;
@@ -59,19 +60,60 @@ public final class FAM {
 
     private static void start(boolean minimized) {
         Theme.install();
+        // The loading screen is skipped when FAM starts minimized (for example at Windows sign-in).
+        SplashScreen splash = minimized ? null : new SplashScreen();
+        if (splash != null) {
+            splash.show();
+            splash.progress(0.10, "Starting…");
+        }
+        // The database is opened off the event thread so the loading screen keeps moving.
+        Thread loader = new Thread(() -> {
+            AppContext created;
+            try {
+                if (splash != null) {
+                    splash.progress(0.25, "Opening database…");
+                }
+                created = new AppContext();
+            } catch (RuntimeException e) {
+                SwingUtilities.invokeLater(() -> startupFailed(splash, e));
+                return;
+            }
+            if (splash != null) {
+                splash.progress(0.55, "Preparing the interface…");
+            }
+            AppContext ready = created;
+            SwingUtilities.invokeLater(() -> launch(ready, minimized, splash));
+        }, "fam-startup");
+        loader.start();
+    }
+
+    private static void startupFailed(SplashScreen splash, RuntimeException e) {
+        LOG.log(Level.SEVERE, "Startup failed", e);
+        if (splash != null) {
+            splash.dispose();
+        }
+        Dialogs.error(null, "FAM cannot start",
+                "FAM could not open its database.\n\n" + e.getMessage()
+                        + "\n\nDetails are in the log folder:\n" + AppPaths.logsDir());
+        INSTANCE.release();
+        System.exit(1);
+    }
+
+    /** Builds the window on the event thread, starts the services, then reveals the window. */
+    private static void launch(AppContext created, boolean minimized, SplashScreen splash) {
+        context = created;
+        boolean trayOk;
         try {
-            context = new AppContext();
+            frame = new MainFrame(context, FAM::requestExit, FAM::closeWindow);
+            trayOk = TRAY.install(FAM::showWindow, FAM::requestExit);
         } catch (RuntimeException e) {
-            LOG.log(Level.SEVERE, "Startup failed", e);
-            Dialogs.error(null, "FAM cannot start",
-                    "FAM could not open its database.\n\n" + e.getMessage()
-                            + "\n\nDetails are in the log folder:\n" + AppPaths.logsDir());
-            INSTANCE.release();
-            System.exit(1);
+            context.close();
+            startupFailed(splash, e);
             return;
         }
-        frame = new MainFrame(context, FAM::requestExit, FAM::closeWindow);
-        boolean trayOk = TRAY.install(FAM::showWindow, FAM::requestExit);
+        if (splash != null) {
+            splash.progress(0.85, "Starting the scheduler…");
+        }
 
         // Make sure volumes are restored and the database is closed even if Windows is shutting down.
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
@@ -82,17 +124,25 @@ public final class FAM {
 
         context.start();
 
-        if (minimized) {
-            if (trayOk) {
-                frame.setVisible(false);
+        Runnable reveal = () -> {
+            if (minimized) {
+                if (trayOk) {
+                    frame.setVisible(false);
+                } else {
+                    frame.setExtendedState(Frame.ICONIFIED);
+                    frame.setVisible(true);
+                }
             } else {
-                frame.setExtendedState(Frame.ICONIFIED);
                 frame.setVisible(true);
+                frame.toFront();
             }
+            LOG.info(AppInfo.NAME + " " + AppInfo.VERSION + " started");
+        };
+        if (splash == null) {
+            reveal.run();
         } else {
-            frame.setVisible(true);
+            splash.finish(reveal);
         }
-        LOG.info(AppInfo.NAME + " " + AppInfo.VERSION + " started");
     }
 
     private static void showWindow() {
