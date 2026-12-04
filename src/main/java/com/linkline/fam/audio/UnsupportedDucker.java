@@ -17,7 +17,7 @@ public final class UnsupportedDucker implements SessionDucker {
     }
 
     @Override
-    public Handle begin(double factor) {
+    public Handle begin(double factor, int fadeMs) {
         return new Handle() {
             @Override
             public void restore() {

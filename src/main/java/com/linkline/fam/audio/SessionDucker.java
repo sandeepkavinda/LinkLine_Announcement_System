@@ -23,8 +23,15 @@ public interface SessionDucker {
     /**
      * Captures the volume of every other audio session, lowers each to {@code factor} of its original
      * value (0.5 = 50%) and keeps doing so for sessions that start while the handle is open.
+     *
+     * @param fadeMs how long the lowering takes; {@link Handle#restore()} takes the same time to bring
+     *               the volumes back up. 0 changes the volumes instantly.
      */
-    Handle begin(double factor) throws Exception;
+    Handle begin(double factor, int fadeMs) throws Exception;
+
+    default Handle begin(double factor) throws Exception {
+        return begin(factor, 0);
+    }
 
     /** Restores sessions left lowered by a previous FAM run that did not shut down cleanly. */
     void recoverFromJournal();

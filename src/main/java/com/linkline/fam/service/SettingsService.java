@@ -59,6 +59,7 @@ public final class SettingsService {
     public static final String LAST_CHECK = "scheduler.lastCheck";
     public static final String TRAY_HINT_SHOWN = "app.trayHintShown";
     /** Sound played before / after every announcement; see AudioLibraryService.cueSource for the values. */
+    public static final String DUCK_FADE_MS = "duck.fadeMs";
     public static final String SOUND_START = "sound.start";
     public static final String SOUND_END = "sound.end";
     /** Pause in milliseconds after the opening sound / before the closing sound. */
@@ -196,6 +197,11 @@ public final class SettingsService {
         return get(SOUND_END, DeveloperSettings.DEFAULT_END_SOUND);
     }
 
+    /** How long other applications take to fade down and back up, in milliseconds (0 = instant). */
+    public int duckFadeMs() {
+        return Math.max(0, Math.min(5000, getInt(DUCK_FADE_MS, DeveloperSettings.DEFAULT_DUCK_FADE_MS)));
+    }
+
     public int startGapMs() {
         return Math.max(0, Math.min(60_000, getInt(SOUND_START_GAP_MS, DeveloperSettings.DEFAULT_START_GAP_MS)));
     }
@@ -215,6 +221,7 @@ public final class SettingsService {
         Map<String, String> m = new LinkedHashMap<>();
         m.put(DUCK_ENABLED, Boolean.toString(DeveloperSettings.DEFAULT_DUCK_ENABLED));
         m.put(DUCK_PERCENT, Integer.toString(DeveloperSettings.DEFAULT_DUCK_PERCENT));
+        m.put(DUCK_FADE_MS, Integer.toString(DeveloperSettings.DEFAULT_DUCK_FADE_MS));
         m.put(SOUND_START, DeveloperSettings.DEFAULT_START_SOUND);
         m.put(SOUND_END, DeveloperSettings.DEFAULT_END_SOUND);
         m.put(SOUND_START_GAP_MS, Integer.toString(DeveloperSettings.DEFAULT_START_GAP_MS));

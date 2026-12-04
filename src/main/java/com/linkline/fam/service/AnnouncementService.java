@@ -161,7 +161,7 @@ public final class AnnouncementService {
             if (settings.duckEnabled()) {
                 if (ducker.isSupported()) {
                     try {
-                        ducking = ducker.begin(settings.duckPercent() / 100.0);
+                        ducking = ducker.begin(settings.duckPercent() / 100.0, settings.duckFadeMs());
                         notes.append("Lowered ").append(ducking.sessionCount())
                                 .append(" application(s) to ").append(settings.duckPercent()).append("%. ");
                         sleep(120); // let the new volumes take effect before the announcement starts

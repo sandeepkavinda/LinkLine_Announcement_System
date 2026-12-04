@@ -25,6 +25,9 @@ public final class DeveloperSettings {
     /** Percentage of its normal volume that other applications are lowered to (5 to 95). */
     public static final int DEFAULT_DUCK_PERCENT = 15;
 
+    /** Milliseconds other applications take to fade down before an announcement and back up after it (0 = instant). */
+    public static final int DEFAULT_DUCK_FADE_MS = 800;
+
     /** SKIP, GRACE or TODAY: what to do with announcements missed while FAM was not running. */
     public static final String DEFAULT_MISSED_POLICY = "GRACE";
 

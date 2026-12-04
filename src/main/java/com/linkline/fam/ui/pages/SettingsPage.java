@@ -73,6 +73,7 @@ public final class SettingsPage extends Page {
     private final JComboBox<Cue> endSound = Ui.combo(new Cue[0]);
     private final JButton listenStart = Ui.iconButton(Glyph.PLAY, "Preview on this computer's default output");
     private final JButton listenEnd = Ui.iconButton(Glyph.PLAY, "Preview on this computer's default output");
+    private final JSpinner duckFade = new JSpinner(new SpinnerNumberModel(0.8, 0.0, 5.0, 0.1));
     private final JSpinner startGap = new JSpinner(new SpinnerNumberModel(0.5, 0.0, 30.0, 0.5));
     private final JSpinner endGap = new JSpinner(new SpinnerNumberModel(0.5, 0.0, 30.0, 0.5));
     private final JComboBox<SettingsService.MissedPolicy> missed = Ui.combo(SettingsService.MissedPolicy.values());
@@ -113,6 +114,9 @@ public final class SettingsPage extends Page {
         level.add(duckValue, BorderLayout.EAST);
         row(volume, "Lowered volume",
                 "Other applications play at this share of their normal volume during an announcement.", level);
+        row(volume, "Fade time",
+                "How long other applications take to fade down before an announcement, and back up after it. 0 is instant.",
+                gapRow(duckFade));
         column.add(volume);
 
         // ---- opening and closing sounds
@@ -184,8 +188,10 @@ public final class SettingsPage extends Page {
 
         // Number boxes take effect as soon as a valid number is typed, and clicking an empty part of the
         // page lets go of the box (Save and the other buttons never take keyboard focus themselves).
+        duckFade.setEditor(new JSpinner.NumberEditor(duckFade, "0.0"));
         startGap.setEditor(new JSpinner.NumberEditor(startGap, "0.0"));
         endGap.setEditor(new JSpinner.NumberEditor(endGap, "0.0"));
+        liveCommit(duckFade);
         liveCommit(startGap);
         liveCommit(endGap);
         liveCommit(grace);
@@ -252,7 +258,7 @@ public final class SettingsPage extends Page {
 
     /** Applies whatever is typed in the number boxes (used right before saving). */
     private void commitTypedNumbers() {
-        for (JSpinner spinner : new JSpinner[] {startGap, endGap, grace, retention}) {
+        for (JSpinner spinner : new JSpinner[] {duckFade, startGap, endGap, grace, retention}) {
             try {
                 spinner.commitEdit();
             } catch (ParseException ignored) {
@@ -367,6 +373,7 @@ public final class SettingsPage extends Page {
         Map<String, String> m = new LinkedHashMap<>();
         m.put(SettingsService.DUCK_ENABLED, Boolean.toString(duck.isSelected()));
         m.put(SettingsService.DUCK_PERCENT, Integer.toString(duckLevel.getValue()));
+        m.put(SettingsService.DUCK_FADE_MS, Integer.toString(millis(duckFade)));
         m.put(SettingsService.SOUND_START, cueKey(startSound));
         m.put(SettingsService.SOUND_END, cueKey(endSound));
         m.put(SettingsService.SOUND_START_GAP_MS, Integer.toString(millis(startGap)));
@@ -389,6 +396,7 @@ public final class SettingsPage extends Page {
         Map<String, String> m = new LinkedHashMap<>();
         m.put(SettingsService.DUCK_ENABLED, Boolean.toString(s.duckEnabled()));
         m.put(SettingsService.DUCK_PERCENT, Integer.toString(s.duckPercent()));
+        m.put(SettingsService.DUCK_FADE_MS, Integer.toString(s.duckFadeMs()));
         m.put(SettingsService.SOUND_START, usableCue(s.startSound()));
         m.put(SettingsService.SOUND_END, usableCue(s.endSound()));
         m.put(SettingsService.SOUND_START_GAP_MS, Integer.toString(s.startGapMs()));
@@ -419,6 +427,7 @@ public final class SettingsPage extends Page {
         duck.setSelected(Boolean.parseBoolean(v.get(SettingsService.DUCK_ENABLED)));
         duckLevel.setValue(Integer.parseInt(v.get(SettingsService.DUCK_PERCENT)));
         duckValue.setText(duckLevel.getValue() + "%");
+        duckFade.setValue(Integer.parseInt(v.get(SettingsService.DUCK_FADE_MS)) / 1000.0);
         fillCues(startSound, v.get(SettingsService.SOUND_START));
         fillCues(endSound, v.get(SettingsService.SOUND_END));
         startGap.setValue(Integer.parseInt(v.get(SettingsService.SOUND_START_GAP_MS)) / 1000.0);
@@ -471,6 +480,7 @@ public final class SettingsPage extends Page {
     /** Enables and labels the controls that depend on the current form values. */
     private void updateState() {
         duckLevel.setEnabled(duck.isSelected());
+        duckFade.setEnabled(duck.isSelected());
         grace.setEnabled(missed.getSelectedItem() == SettingsService.MissedPolicy.GRACE);
         startGap.setEnabled(!cueKey(startSound).isEmpty()); // no sound, nothing to wait for
         endGap.setEnabled(!cueKey(endSound).isEmpty());
@@ -498,6 +508,7 @@ public final class SettingsPage extends Page {
         startSound.addActionListener(e -> soundChanged(listenStart));
         endSound.addActionListener(e -> soundChanged(listenEnd));
         missed.addActionListener(e -> changed());
+        duckFade.addChangeListener(e -> changed());
         startGap.addChangeListener(e -> changed());
         endGap.addChangeListener(e -> changed());
         grace.addChangeListener(e -> changed());
