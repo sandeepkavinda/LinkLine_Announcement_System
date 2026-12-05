@@ -93,6 +93,31 @@ public final class ScheduleService {
         bus.publish(EventBus.Topic.SCHEDULES);
     }
 
+    /** How a bulk change went: schedules changed, and schedules that could not be activated (no audio). */
+    public record BulkResult(int changed, int withoutAudio) {
+    }
+
+    /** Activates or deactivates every schedule in one go (the schedule list is refreshed once). */
+    public BulkResult setAllEnabled(boolean enabled) {
+        int changed = 0;
+        int withoutAudio = 0;
+        for (Schedule s : repo.findAll()) {
+            if (s.isEnabled() == enabled) {
+                continue;
+            }
+            if (enabled && s.getAudioId() == null) {
+                withoutAudio++; // a schedule with no audio file can never be active
+                continue;
+            }
+            repo.setEnabled(s.getId(), enabled);
+            changed++;
+        }
+        if (changed > 0) {
+            bus.publish(EventBus.Topic.SCHEDULES);
+        }
+        return new BulkResult(changed, withoutAudio);
+    }
+
     /** Plays the schedule right now with its own audio and device ("Play now"). */
     public void playNow(Schedule s) {
         announcements.enqueueSchedule(s, TriggerType.MANUAL, LocalDateTime.now().withNano(0));

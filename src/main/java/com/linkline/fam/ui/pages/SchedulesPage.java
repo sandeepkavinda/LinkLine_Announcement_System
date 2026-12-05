@@ -152,6 +152,8 @@ public final class SchedulesPage extends Page {
     private final JButton playNow = Ui.button("Play now", Glyph.PLAY, Ui.Kind.GHOST);
     private final JButton toggle = Ui.button("Deactivate", Glyph.POWER, Ui.Kind.GHOST);
     private final JButton delete = Ui.button("Delete", Glyph.TRASH, Ui.Kind.GHOST);
+    private final JButton activateAll = Ui.button("Activate all", Glyph.POWER, Ui.Kind.GHOST);
+    private final JButton deactivateAll = Ui.button("Deactivate all", Glyph.MINUS, Ui.Kind.GHOST);
     private long reselect = -1;
 
     public SchedulesPage(AppContext ctx) {
@@ -177,9 +179,19 @@ public final class SchedulesPage extends Page {
         actions.add(toggle);
         actions.add(delete);
         actions.setBorder(Ui.pad(0, 0, 10, 0));
+        JPanel bulk = Ui.transparent(new java.awt.FlowLayout(java.awt.FlowLayout.RIGHT, 4, 0));
+        bulk.add(activateAll);
+        bulk.add(deactivateAll);
+        JPanel actionRow = Ui.transparent(new BorderLayout());
+        actionRow.add(actions, BorderLayout.WEST);
+        actionRow.add(bulk, BorderLayout.EAST);
+        activateAll.setEnabled(false);
+        deactivateAll.setEnabled(false);
+        activateAll.addActionListener(e -> setAllActive(true));
+        deactivateAll.addActionListener(e -> setAllActive(false));
         JPanel north = Ui.transparent(new BorderLayout());
         north.add(bar, BorderLayout.NORTH);
-        north.add(actions, BorderLayout.SOUTH);
+        north.add(actionRow, BorderLayout.SOUTH);
 
         table.setRowHeight(54);
         table.getColumnModel().getColumn(0).setCellRenderer(new Tables.IconRenderer());
@@ -286,8 +298,54 @@ public final class SchedulesPage extends Page {
                 table.setRowSelectionInterval(r, r);
             }
             updateCount(rows.size());
+            updateBulkButtons(rows);
             ((CardLayout) center.getLayout()).show(center, rows.isEmpty() ? "empty" : "table");
         }, e -> Toast.error(this, "Could not load schedules: " + e.getMessage()));
+    }
+
+    /** "Activate all" needs at least one inactive schedule, "Deactivate all" at least one active one. */
+    private void updateBulkButtons(List<Row> rows) {
+        boolean anyActive = false;
+        boolean anyInactive = false;
+        for (Row r : rows) {
+            if (r.schedule.isEnabled()) {
+                anyActive = true;
+            } else {
+                anyInactive = true;
+            }
+        }
+        deactivateAll.setEnabled(anyActive);
+        activateAll.setEnabled(anyInactive);
+    }
+
+    private void setAllActive(boolean enable) {
+        int affected = 0;
+        for (Row r : model.all) {
+            if (r.schedule.isEnabled() != enable) {
+                affected++;
+            }
+        }
+        if (affected == 0) {
+            return;
+        }
+        if (!enable && !Dialogs.confirm(this, "Deactivate all schedules",
+                "Deactivate all " + affected + " active " + (affected == 1 ? "schedule" : "schedules")
+                        + "?\nNo announcement will play until you activate them again.", "Deactivate all", true)) {
+            return;
+        }
+        Async.run(() -> ctx.schedules.setAllEnabled(enable),
+                result -> {
+                    String what = result.changed() + (result.changed() == 1 ? " schedule " : " schedules ")
+                            + (enable ? "activated" : "deactivated");
+                    if (enable && result.withoutAudio() > 0) {
+                        Toast.notice(this, what + "; " + result.withoutAudio() + " skipped (no audio file)");
+                    } else if (enable) {
+                        Toast.info(this, what);
+                    } else {
+                        Toast.notice(this, what); // switching off is not a "success"
+                    }
+                },
+                e -> Dialogs.error(this, "Cannot change schedules", String.valueOf(e.getMessage())));
     }
 
     private void filterChanged() {
