@@ -33,7 +33,7 @@ public final class AnnouncementService {
     /** One queued announcement. {@code audio == null} means the built-in test chime. */
     public record Job(long historyId, Long scheduleId, String scheduleName, AudioItem audio,
                       String deviceId, String deviceName, TriggerType trigger,
-                      int repeatCount, int repeatGapSec) {
+                      int repeatCount, int repeatGapSec, boolean playCues) {
     }
 
     private final HistoryRepository history;
@@ -108,7 +108,7 @@ public final class AnnouncementService {
         }
         bus.publish(EventBus.Topic.HISTORY);
         submit(new Job(historyId, s.getId(), s.getName(), audio, s.getDeviceId(), s.getDeviceName(), trigger,
-                Math.max(1, s.getRepeatCount()), Math.max(0, s.getRepeatGapSec())));
+                Math.max(1, s.getRepeatCount()), Math.max(0, s.getRepeatGapSec()), s.isPlayCues()));
         return historyId;
     }
 
@@ -118,7 +118,7 @@ public final class AnnouncementService {
         long historyId = history.claim(null, "Test announcement", name, "", LocalDateTime.now().withNano(0),
                 PlayStatus.QUEUED, TriggerType.TEST, "");
         bus.publish(EventBus.Topic.HISTORY);
-        submit(new Job(historyId, null, "Test announcement", audioOrNull, null, null, TriggerType.TEST, 1, 0));
+        submit(new Job(historyId, null, "Test announcement", audioOrNull, null, null, TriggerType.TEST, 1, 0, true));
         return historyId;
     }
 
@@ -206,14 +206,18 @@ public final class AnnouncementService {
             }
             source = () -> AudioFiles.open(file);
         }
-        playCue("opening", settings.startSound(), target, notes, false, settings.startGapMs());
+        if (job.playCues()) {
+            playCue("opening", settings.startSound(), target, notes, false, settings.startGapMs());
+        }
         for (int i = 0; i < job.repeatCount() && !stopRequested; i++) {
             playOnce(source, target);
             if (i < job.repeatCount() - 1 && !stopRequested) {
                 sleep(job.repeatGapSec() * 1000L);
             }
         }
-        playCue("closing", settings.endSound(), target, notes, true, settings.endGapMs());
+        if (job.playCues()) {
+            playCue("closing", settings.endSound(), target, notes, true, settings.endGapMs());
+        }
     }
 
     /**

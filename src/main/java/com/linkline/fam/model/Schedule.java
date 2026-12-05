@@ -35,6 +35,8 @@ public class Schedule {
     private LocalDate endDate;
     private int repeatCount = 1;
     private int repeatGapSec = 5;
+    /** Play the opening and closing sounds (from Settings) around this announcement. */
+    private boolean playCues = true;
     private LocalDateTime createdAt = LocalDateTime.now();
     private LocalDateTime updatedAt = LocalDateTime.now();
 
@@ -170,6 +172,7 @@ public class Schedule {
         s.endDate = endDate;
         s.repeatCount = repeatCount;
         s.repeatGapSec = repeatGapSec;
+        s.playCues = playCues;
         s.createdAt = createdAt;
         s.updatedAt = updatedAt;
         return s;
@@ -213,6 +216,8 @@ public class Schedule {
     public void setRepeatCount(int repeatCount) { this.repeatCount = repeatCount; }
     public int getRepeatGapSec() { return repeatGapSec; }
     public void setRepeatGapSec(int repeatGapSec) { this.repeatGapSec = repeatGapSec; }
+    public boolean isPlayCues() { return playCues; }
+    public void setPlayCues(boolean playCues) { this.playCues = playCues; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }

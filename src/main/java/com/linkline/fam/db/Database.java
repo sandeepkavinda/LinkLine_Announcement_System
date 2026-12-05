@@ -23,7 +23,7 @@ import java.util.logging.Logger;
 public final class Database implements AutoCloseable {
 
     private static final Logger LOG = Logger.getLogger(Database.class.getName());
-    private static final int SCHEMA_VERSION = 1;
+    private static final int SCHEMA_VERSION = 2;
 
     @FunctionalInterface
     public interface SqlFunction<T> {
@@ -63,7 +63,13 @@ public final class Database implements AutoCloseable {
         try (Statement st = conn.createStatement(); ResultSet rs = st.executeQuery("PRAGMA user_version")) {
             version = rs.next() ? rs.getInt(1) : 0;
         }
-        if (version < 1) {
+        if (version == 1) {
+            LOG.info("Upgrading database: adding the per-announcement opening/closing sound switch");
+            try (Statement st = conn.createStatement()) {
+                st.execute("ALTER TABLE schedules ADD COLUMN play_cues INTEGER NOT NULL DEFAULT 1");
+                st.execute("PRAGMA user_version = " + SCHEMA_VERSION);
+            }
+        } else if (version < 1) {
             LOG.info("Creating database schema");
             conn.setAutoCommit(false);
             try (Statement st = conn.createStatement()) {

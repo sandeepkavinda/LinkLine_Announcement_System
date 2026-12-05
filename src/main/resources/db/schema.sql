@@ -29,6 +29,7 @@ CREATE TABLE schedules (
     end_date       TEXT,
     repeat_count   INTEGER NOT NULL DEFAULT 1,
     repeat_gap_sec INTEGER NOT NULL DEFAULT 5,
+    play_cues      INTEGER NOT NULL DEFAULT 1,
     created_at     TEXT    NOT NULL,
     updated_at     TEXT    NOT NULL
 );

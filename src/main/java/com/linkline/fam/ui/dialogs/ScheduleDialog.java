@@ -76,6 +76,7 @@ public final class ScheduleDialog extends JDialog {
     private final JCheckBox hasEnd = new JCheckBox("Ends on");
     private final JSpinner endDate = new JSpinner(new SpinnerDateModel(new Date(), null, null, Calendar.DAY_OF_MONTH));
     private final JSpinner repeatCount = new JSpinner(new SpinnerNumberModel(1, 1, 20, 1));
+    private final JCheckBox playCues = new JCheckBox("Play the opening and closing sounds");
     private final JSpinner repeatGap = new JSpinner(new SpinnerNumberModel(5, 0, 600, 1));
     private final JComboBox<DeviceChoice> device = new JComboBox<>();
     private final JTextArea notes = new JTextArea(3, 20);
@@ -167,6 +168,8 @@ public final class ScheduleDialog extends JDialog {
         plays.add(repeatGap);
         plays.add(Ui.muted("seconds between"));
         form.add(field("Play", plays), c);
+        c.gridy = y++;
+        form.add(field("Sounds", playCues), c);
 
         c.gridy = y++;
         form.add(section("Notes"), c);
@@ -344,6 +347,7 @@ public final class ScheduleDialog extends JDialog {
         hasEnd.addActionListener(e -> endDate.setEnabled(hasEnd.isSelected()));
         repeatCount.setValue(Math.max(1, s.getRepeatCount()));
         repeatGap.setValue(Math.max(0, s.getRepeatGapSec()));
+        playCues.setSelected(s.isPlayCues());
         updateRecurrenceDetail();
 
         device.addItem(new DeviceChoice(null, null, "Use FAM's announcement output"));
@@ -451,6 +455,7 @@ public final class ScheduleDialog extends JDialog {
         s.setEndDate(hasEnd.isSelected() ? toDate((Date) endDate.getValue()) : null);
         s.setRepeatCount((Integer) repeatCount.getValue());
         s.setRepeatGapSec((Integer) repeatGap.getValue());
+        s.setPlayCues(playCues.isSelected());
         DeviceChoice dc = (DeviceChoice) device.getSelectedItem();
         s.setDeviceId(dc == null ? null : dc.id());
         s.setDeviceName(dc == null ? null : dc.name());

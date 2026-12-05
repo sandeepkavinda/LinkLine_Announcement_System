@@ -50,6 +50,7 @@ public final class ScheduleRepository {
         s.setEndDate(end == null ? null : LocalDate.parse(end, Fmt.DB_D));
         s.setRepeatCount(rs.getInt("repeat_count"));
         s.setRepeatGapSec(rs.getInt("repeat_gap_sec"));
+        s.setPlayCues(rs.getInt("play_cues") != 0);
         s.setCreatedAt(LocalDateTime.parse(rs.getString("created_at"), Fmt.DB_DT));
         s.setUpdatedAt(LocalDateTime.parse(rs.getString("updated_at"), Fmt.DB_DT));
         return s;
@@ -101,11 +102,11 @@ public final class ScheduleRepository {
             try (PreparedStatement ps = c.prepareStatement(
                     "INSERT INTO schedules(name, description, notes, time_of_day, audio_id, device_id, device_name, "
                             + "enabled, recurrence, days_mask, interval_n, interval_unit, start_date, end_date, "
-                            + "repeat_count, repeat_gap_sec, created_at, updated_at) "
-                            + "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")) {
+                            + "repeat_count, repeat_gap_sec, play_cues, created_at, updated_at) "
+                            + "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")) {
                 bind(ps, s);
-                ps.setString(17, now.format(Fmt.DB_DT));
                 ps.setString(18, now.format(Fmt.DB_DT));
+                ps.setString(19, now.format(Fmt.DB_DT));
                 ps.executeUpdate();
             }
             try (Statement st = c.createStatement(); ResultSet rs = st.executeQuery("SELECT last_insert_rowid()")) {
@@ -120,10 +121,10 @@ public final class ScheduleRepository {
             try (PreparedStatement ps = c.prepareStatement(
                     "UPDATE schedules SET name=?, description=?, notes=?, time_of_day=?, audio_id=?, device_id=?, "
                             + "device_name=?, enabled=?, recurrence=?, days_mask=?, interval_n=?, interval_unit=?, "
-                            + "start_date=?, end_date=?, repeat_count=?, repeat_gap_sec=?, updated_at=? WHERE id=?")) {
+                            + "start_date=?, end_date=?, repeat_count=?, repeat_gap_sec=?, play_cues=?, updated_at=? WHERE id=?")) {
                 bind(ps, s);
-                ps.setString(17, LocalDateTime.now().withNano(0).format(Fmt.DB_DT));
-                ps.setLong(18, s.getId());
+                ps.setString(18, LocalDateTime.now().withNano(0).format(Fmt.DB_DT));
+                ps.setLong(19, s.getId());
                 ps.executeUpdate();
             }
         });
@@ -150,6 +151,7 @@ public final class ScheduleRepository {
         ps.setString(14, s.getEndDate() == null ? null : s.getEndDate().format(Fmt.DB_D));
         ps.setInt(15, Math.max(1, s.getRepeatCount()));
         ps.setInt(16, Math.max(0, s.getRepeatGapSec()));
+        ps.setInt(17, s.isPlayCues() ? 1 : 0);
     }
 
     public void setEnabled(long id, boolean enabled) {
