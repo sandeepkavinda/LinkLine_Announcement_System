@@ -69,7 +69,7 @@ public final class SchedulesPage extends Page {
     }
 
     private final class Model extends AbstractTableModel {
-        private final String[] cols = {"", "Announcement", "Time", "Repeats", "Audio", "Output", "Next run"};
+        private final String[] cols = {"", "Announcement", "Time", "Repeats", "Audio", "Sounds", "Output", "Next run"};
         private List<Row> all = List.of();
         private List<Row> view = List.of();
 
@@ -134,6 +134,12 @@ public final class SchedulesPage extends Page {
                     }
                     return new Tables.IconText(Icons.of(Glyph.MUSIC, 16, Theme.TEXT_MUTED), s.getAudioName());
                 case 5:
+                    return s.isPlayCues()
+                            ? new Tables.IconText(Icons.of(Glyph.SPEAKER, 16, Theme.ACCENT), "Plays opening & closing", Theme.TEXT,
+                                    "The opening sound plays before and the closing sound after this announcement.")
+                            : new Tables.IconText(Icons.of(Glyph.SPEAKER, 16, Theme.TEXT_FAINT), "No opening & closing",
+                                    Theme.TEXT_FAINT, "The opening and closing sounds are switched off for this announcement.");
+                case 6:
                     return s.getDeviceName() == null ? "FAM output" : s.getDeviceName();
                 default:
                     return s.isEnabled() ? Ui.relativeDateTime(row.next) : "—";
@@ -197,10 +203,11 @@ public final class SchedulesPage extends Page {
         table.getColumnModel().getColumn(0).setCellRenderer(new Tables.IconRenderer());
         table.getColumnModel().getColumn(1).setCellRenderer(new Tables.TwoLineRenderer());
         table.getColumnModel().getColumn(4).setCellRenderer(new Tables.TextRenderer(false));
-        for (int c : new int[] {2, 3, 5, 6}) {
+        table.getColumnModel().getColumn(5).setCellRenderer(new Tables.TextRenderer(false));
+        for (int c : new int[] {2, 3, 6, 7}) {
             table.getColumnModel().getColumn(c).setCellRenderer(new Tables.TextRenderer(true));
         }
-        Tables.widths(table, -48, 260, 90, 170, 190, 150, 160);
+        Tables.widths(table, -48, 240, 90, 150, 170, 200, 140, 150);
 
         center.setOpaque(false);
         center.add(Tables.card(table), "table");
