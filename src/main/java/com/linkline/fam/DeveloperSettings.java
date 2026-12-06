@@ -17,6 +17,8 @@ public final class DeveloperSettings {
      * <p>Open the page with Ctrl+Shift+F12, or by clicking the company logo in the sidebar 7 times.
      */
     public static final String DEVELOPER_PASSCODE = "sandeep";
+    
+    public static final int DEFAULT_MASTER_VOLUME = 100;
 
     // ---- default values (used on first run and by "Reset to defaults") ------------------------
 

@@ -68,6 +68,19 @@ public final class Dialogs {
         return result;
     }
 
+    /** Asks which file to open. Returns null when cancelled. */
+    public static Path chooseOpenFile(Component parent, String title, String pattern) {
+        FileDialog fd = new FileDialog(frameOf(parent), title, FileDialog.LOAD);
+        if (pattern != null) {
+            fd.setFile(pattern);
+        }
+        fd.setVisible(true);
+        if (fd.getFile() == null || fd.getDirectory() == null) {
+            return null;
+        }
+        return new File(fd.getDirectory(), fd.getFile()).toPath();
+    }
+
     /** Asks where to save a file. Returns null when cancelled. */
     public static Path chooseSaveFile(Component parent, String title, String suggestedName) {
         FileDialog fd = new FileDialog(frameOf(parent), title, FileDialog.SAVE);

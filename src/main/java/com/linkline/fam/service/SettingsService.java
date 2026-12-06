@@ -57,6 +57,12 @@ public final class SettingsService {
     public static final String AUTOSTART = "app.autostart";
     public static final String RETENTION_DAYS = "history.retentionDays";
     public static final String LOG_LEVEL = "dev.logLevel";
+    /** How loud FAM's own announcements play, 5 to 100 percent. */
+    public static final String MASTER_VOLUME = "sound.masterVolume";
+    /** ISO date and time until which every scheduled announcement is skipped; blank when not paused. */
+    public static final String PAUSE_UNTIL = "pause.until";
+    /** Dates with no announcements: "yyyy-MM-dd=Name" entries separated by semicolons. */
+    public static final String HOLIDAYS = "schedule.holidays";
     public static final String LAST_CHECK = "scheduler.lastCheck";
     public static final String TRAY_HINT_SHOWN = "app.trayHintShown";
     /** Sound played before / after every announcement; see AudioLibraryService.cueSource for the values. */
@@ -216,6 +222,90 @@ public final class SettingsService {
         return Math.max(0, Math.min(60_000, getInt(SOUND_END_GAP_MS, DeveloperSettings.DEFAULT_END_GAP_MS)));
     }
 
+    /** Percentage (5 to 100) of full loudness for FAM's own announcements. */
+    public int masterVolume() {
+        return Math.max(5, Math.min(100, getInt(MASTER_VOLUME, DeveloperSettings.DEFAULT_MASTER_VOLUME)));
+    }
+
+    /** One date with no announcements. */
+    public record Holiday(java.time.LocalDate date, String name) {
+    }
+
+    /** The "pause until" time as stored, even when it has already passed; null when none is set. */
+    private java.time.LocalDateTime pauseUntilStored() {
+        String v = get(PAUSE_UNTIL, "").strip();
+        if (v.isEmpty()) {
+            return null;
+        }
+        try {
+            return java.time.LocalDateTime.parse(v, Fmt.DB_DT);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** When announcements are paused until, or null when they are not paused right now. */
+    public java.time.LocalDateTime pausedUntil() {
+        java.time.LocalDateTime t = pauseUntilStored();
+        return t != null && t.isAfter(java.time.LocalDateTime.now()) ? t : null;
+    }
+
+    public java.util.List<Holiday> holidays() {
+        return parseHolidays(get(HOLIDAYS, ""));
+    }
+
+    public static java.util.List<Holiday> parseHolidays(String stored) {
+        java.util.List<Holiday> list = new java.util.ArrayList<>();
+        for (String part : stored.split(";")) {
+            String p = part.strip();
+            if (p.isEmpty()) {
+                continue;
+            }
+            int eq = p.indexOf('=');
+            try {
+                java.time.LocalDate d = java.time.LocalDate.parse(eq < 0 ? p : p.substring(0, eq), Fmt.DB_D);
+                list.add(new Holiday(d, eq < 0 ? "" : p.substring(eq + 1).strip()));
+            } catch (RuntimeException ignored) {
+                // a damaged entry is dropped
+            }
+        }
+        list.sort(java.util.Comparator.comparing(Holiday::date));
+        return list;
+    }
+
+    public static String encodeHolidays(java.util.List<Holiday> list) {
+        StringBuilder sb = new StringBuilder();
+        for (Holiday h : list) {
+            if (sb.length() > 0) {
+                sb.append(';');
+            }
+            sb.append(h.date().format(Fmt.DB_D));
+            String name = h.name() == null ? "" : h.name().replace(";", " ").replace("=", " ").strip();
+            if (!name.isEmpty()) {
+                sb.append('=').append(name);
+            }
+        }
+        return sb.toString();
+    }
+
+    /**
+     * Why an announcement planned for {@code planned} must not play, or empty when it may: all
+     * announcements are paused until a later time, or the day is one of the public holidays.
+     */
+    public java.util.Optional<String> skipReason(java.time.LocalDateTime planned) {
+        java.time.LocalDateTime until = pauseUntilStored();
+        if (until != null && planned.isBefore(until)) {
+            return java.util.Optional.of("Paused: all announcements were paused until " + Fmt.dateTime(until) + ".");
+        }
+        for (Holiday h : holidays()) {
+            if (h.date().equals(planned.toLocalDate())) {
+                return java.util.Optional.of("Skipped: public holiday"
+                        + (h.name().isEmpty() ? "" : " (" + h.name() + ")") + ".");
+            }
+        }
+        return java.util.Optional.empty();
+    }
+
     public int retentionDays() {
         return Math.max(7, getInt(RETENTION_DAYS, DeveloperSettings.DEFAULT_RETENTION_DAYS));
     }
@@ -226,6 +316,7 @@ public final class SettingsService {
     public Map<String, String> defaults() {
         Map<String, String> m = new LinkedHashMap<>();
         m.put(DUCK_ENABLED, Boolean.toString(DeveloperSettings.DEFAULT_DUCK_ENABLED));
+        m.put(MASTER_VOLUME, Integer.toString(DeveloperSettings.DEFAULT_MASTER_VOLUME));
         m.put(DUCK_PERCENT, Integer.toString(DeveloperSettings.DEFAULT_DUCK_PERCENT));
         m.put(DUCK_FADE_MS, Integer.toString(DeveloperSettings.DEFAULT_DUCK_FADE_MS));
         m.put(SOUND_START, DeveloperSettings.DEFAULT_START_SOUND);

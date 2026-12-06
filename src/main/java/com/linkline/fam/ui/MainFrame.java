@@ -387,6 +387,11 @@ public final class MainFrame extends JFrame {
             return new Health(Theme.DANGER, "Scheduler not running",
                     ctx.scheduler.lastError() == null ? "Announcements will not play on time." : ctx.scheduler.lastError());
         }
+        LocalDateTime pausedUntil = ctx.settings.pausedUntil();
+        if (pausedUntil != null) {
+            return new Health(Theme.WARNING, "Announcements paused",
+                    "No announcements will play until " + Fmt.dateTime(pausedUntil) + ". Change this in Settings.");
+        }
         DeviceService.SelectionStatus st = ctx.devices.selectionStatus();
         if (st.health() == DeviceService.Health.ERROR) {
             return new Health(Theme.DANGER, "Output unavailable", st.text());

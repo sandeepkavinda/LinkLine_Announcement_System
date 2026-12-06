@@ -76,8 +76,14 @@ public final class PreviewService {
 
     /** Previews a built-in or library sound that is not a table row (the opening/closing sound pickers). */
     public synchronized void playSource(AudioPlayer.Source source, Consumer<String> onError) {
+        playSource(source, onError, 1.0);
+    }
+
+    /** Like {@link #playSource(AudioPlayer.Source, Consumer)} at a given volume (0.0 to 1.0). */
+    public synchronized void playSource(AudioPlayer.Source source, Consumer<String> onError, double gain) {
         stop();
         AudioPlayer p = new AudioPlayer();
+        p.setGain(gain);
         player = p;
         currentId = -1;
         state = State.PLAYING;
@@ -101,6 +107,14 @@ public final class PreviewService {
         }, "fam-preview");
         t.setDaemon(true);
         t.start();
+    }
+
+    /** Changes the volume of the preview that is playing right now. */
+    public void setGain(double gain) {
+        AudioPlayer p = player;
+        if (p != null) {
+            p.setGain(gain);
+        }
     }
 
     public synchronized void pause() {

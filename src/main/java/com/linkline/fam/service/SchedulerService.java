@@ -204,6 +204,15 @@ public final class SchedulerService {
     }
 
     private void handle(Due d, LocalDateTime now) {
+        Optional<String> skip = settings.skipReason(d.planned());
+        if (skip.isPresent()) { // paused, or a public holiday: record it and stay quiet
+            long id = history.claim(d.schedule().getId(), d.schedule().getName(), d.schedule().getAudioName(), "",
+                    d.planned(), PlayStatus.SKIPPED, TriggerType.SCHEDULED, skip.get());
+            if (id >= 0) {
+                bus.publish(EventBus.Topic.HISTORY);
+            }
+            return;
+        }
         Duration late = Duration.between(d.planned(), now);
         if (late.compareTo(ON_TIME) <= 0) {
             fire(d, TriggerType.SCHEDULED);
@@ -254,6 +263,15 @@ public final class SchedulerService {
         return cache;
     }
 
+    /** The next run of {@code s} after {@code after} that is not paused or on a public holiday. */
+    public LocalDateTime nextRun(Schedule s, LocalDateTime after) {
+        LocalDateTime at = s.nextOccurrence(after);
+        for (int i = 0; at != null && i < 800 && settings.skipReason(at).isPresent(); i++) {
+            at = s.nextOccurrence(at);
+        }
+        return at;
+    }
+
     // ---- queries for the dashboard ----------------------------------------------------------
 
     /** The soonest upcoming announcement among enabled schedules that have audio. */
@@ -264,7 +282,7 @@ public final class SchedulerService {
             if (!s.isEnabled() || s.getAudioId() == null) {
                 continue;
             }
-            LocalDateTime at = s.nextOccurrence(now);
+            LocalDateTime at = nextRun(s, now);
             if (at != null && (best == null || at.isBefore(best.at()))) {
                 best = new Upcoming(s, at);
             }
@@ -293,8 +311,10 @@ public final class SchedulerService {
             }
             LocalDateTime planned = LocalDateTime.of(today, s.getTime());
             if (planned.isAfter(now) && !planned.isBefore(s.getUpdatedAt()) && !seen.contains(s.getId() + "@" + planned)) {
+                Optional<String> skip = settings.skipReason(planned);
                 items.add(new TimelineItem(s.getId(), s.getName(), planned,
-                        s.getAudioName() == null ? "No audio assigned" : s.getAudioName(), TimelineStatus.UPCOMING, ""));
+                        s.getAudioName() == null ? "No audio assigned" : s.getAudioName(),
+                        skip.isPresent() ? TimelineStatus.SKIPPED : TimelineStatus.UPCOMING, skip.orElse("")));
             }
         }
         items.sort(Comparator.comparing(TimelineItem::time).thenComparing(i -> i.name().toLowerCase()));

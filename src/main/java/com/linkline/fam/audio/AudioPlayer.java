@@ -30,6 +30,13 @@ public final class AudioPlayer {
     private volatile boolean stopRequested;
     private volatile boolean pauseRequested;
     private volatile SourceDataLine activeLine;
+    /** Software volume, 0.0 to 1.0, applied to the 16-bit samples before they reach the device. */
+    private volatile double gain = 1.0;
+
+    /** Sets how loud this player is (0.0 to 1.0). It can be changed while playing. */
+    public void setGain(double value) {
+        gain = Math.max(0.0, Math.min(1.0, value));
+    }
 
     public State state() {
         return state;
@@ -118,6 +125,7 @@ public final class AudioPlayer {
         line.start();
         int n;
         while (!stopRequested && (n = pcm.read(buf, 0, buf.length)) != -1) {
+            applyGain(buf, n, gain);
             if (pauseRequested) {
                 line.stop();
                 state = State.PAUSED;
@@ -149,6 +157,19 @@ public final class AudioPlayer {
             line.drain();
             line.stop();
             state = State.FINISHED;
+        }
+    }
+
+    /** Scales little-endian 16-bit samples in place. */
+    private static void applyGain(byte[] buf, int length, double g) {
+        if (g >= 0.999) {
+            return;
+        }
+        for (int i = 0; i + 1 < length; i += 2) {
+            int sample = (short) ((buf[i + 1] << 8) | (buf[i] & 0xff));
+            int scaled = (int) Math.round(sample * g);
+            buf[i] = (byte) scaled;
+            buf[i + 1] = (byte) (scaled >> 8);
         }
     }
 

@@ -258,6 +258,7 @@ public final class AnnouncementService {
     private void playOnce(AudioPlayer.Source source, DeviceService.Target target) throws Exception {
         for (int attempt = 1; ; attempt++) {
             AudioPlayer player = new AudioPlayer();
+            player.setGain(settings.masterVolume() / 100.0);
             currentPlayer = player;
             if (stopRequested) {
                 return;

@@ -293,7 +293,7 @@ public final class SchedulesPage extends Page {
             LocalDateTime now = LocalDateTime.now();
             List<Row> rows = new ArrayList<>();
             for (Schedule s : ctx.schedules.list()) {
-                rows.add(new Row(s, s.isEnabled() ? s.nextOccurrence(now) : null));
+                rows.add(new Row(s, s.isEnabled() ? ctx.scheduler.nextRun(s, now) : null));
             }
             return rows;
         }, rows -> {
