@@ -5,8 +5,6 @@ import com.linkline.fam.AppInfo;
 import com.linkline.fam.DeveloperSettings;
 import com.linkline.fam.audio.AudioPlayer;
 import com.linkline.fam.model.AudioItem;
-import com.linkline.fam.platform.AutoStart;
-import com.linkline.fam.platform.Os;
 import com.linkline.fam.service.AudioLibraryService;
 import com.linkline.fam.service.EventBus;
 import com.linkline.fam.service.PreviewService;
@@ -19,7 +17,6 @@ import com.linkline.fam.ui.components.Card;
 import com.linkline.fam.ui.components.Icons;
 import com.linkline.fam.ui.components.Icons.Glyph;
 import com.linkline.fam.ui.components.Page;
-import com.linkline.fam.util.AppPaths;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Container;
@@ -79,9 +76,6 @@ public final class SettingsPage extends Page {
     private final JComboBox<SettingsService.MissedPolicy> missed = Ui.combo(SettingsService.MissedPolicy.values());
     private final JSpinner grace = new JSpinner(new SpinnerNumberModel(10, 1, 720, 1));
     private final JCheckBox clock24 = new JCheckBox("Use 24-hour time");
-    private final JCheckBox tray = new JCheckBox("Keep running in the system tray when the window is closed");
-    private final JCheckBox autostart = new JCheckBox("Start FAM when I sign in to Windows");
-    private final JSpinner retention = new JSpinner(new SpinnerNumberModel(365, 7, 3650, 7));
 
     private final JLabel pending = Ui.label("", 12.5f, Theme.TEXT_MUTED, Font.PLAIN);
     private final JButton save = Ui.button("Save changes", Glyph.CHECK, Ui.Kind.PRIMARY);
@@ -150,31 +144,7 @@ public final class SettingsPage extends Page {
         column.add(Ui.vgap(16));
         Card general = section("General");
         row(general, "Time format", "How times are shown throughout FAM.", clock24);
-        if (DeveloperSettings.BACKGROUND_RUNNING_ALWAYS_ON) {
-            JLabel always = Ui.label("Always on", 13f, Theme.TEXT_MUTED, Font.PLAIN);
-            always.setIcon(Icons.of(Glyph.POWER, 16, Theme.TEXT_MUTED));
-            always.setIconTextGap(8);
-            row(general, "Background running",
-                    "Announcements keep playing while FAM sits in the tray. This cannot be turned off.", always);
-        } else {
-            row(general, "Background running", "Announcements keep playing while FAM sits in the tray.", tray);
-        }
-        row(general, "Startup",
-                AutoStart.isSupported() || !Os.isWindows()
-                        ? "Opens FAM minimized to the tray when Windows starts."
-                        : "Available in the installed version of FAM (FAM.exe).",
-                autostart);
-        row(general, "History retention", "Older history entries are removed automatically.", retentionRow());
         column.add(general);
-
-        // ---- data
-        column.add(Ui.vgap(16));
-        Card data = section("Data");
-        JButton open = Ui.button("Open folder", Glyph.FOLDER, Ui.Kind.SECONDARY);
-        open.addActionListener(e -> openDataFolder());
-        row(data, "Data folder", AppPaths.dataDir().toString()
-                + "\nDatabase, imported audio and logs are stored here. Nothing is sent online.", open);
-        column.add(data);
 
         column.add(Ui.vgap(16));
         JLabel about = Ui.muted(AppInfo.NAME + " " + AppInfo.VERSION + "  ·  " + AppInfo.SUBTITLE);
@@ -195,7 +165,6 @@ public final class SettingsPage extends Page {
         liveCommit(startGap);
         liveCommit(endGap);
         liveCommit(grace);
-        liveCommit(retention);
         setFocusable(true);
         releaseFocusOnClick(this);
 
@@ -258,7 +227,7 @@ public final class SettingsPage extends Page {
 
     /** Applies whatever is typed in the number boxes (used right before saving). */
     private void commitTypedNumbers() {
-        for (JSpinner spinner : new JSpinner[] {duckFade, startGap, endGap, grace, retention}) {
+        for (JSpinner spinner : new JSpinner[] {duckFade, startGap, endGap, grace}) {
             try {
                 spinner.commitEdit();
             } catch (ParseException ignored) {
@@ -308,17 +277,9 @@ public final class SettingsPage extends Page {
         return (int) Math.round(((Number) spinner.getValue()).doubleValue() * 1000);
     }
 
-    private JPanel retentionRow() {
-        JPanel p = Ui.transparent(new java.awt.FlowLayout(java.awt.FlowLayout.RIGHT, 8, 0));
-        retention.setPreferredSize(new Dimension(90, 34));
-        p.add(retention);
-        p.add(Ui.muted("days"));
-        return p;
-    }
-
     // ---- layout helpers -------------------------------------------------------------------------
 
-    private static Card section(String title) {
+    static Card section(String title) {
         Card card = new Card(new GridBagLayout());
         card.setBorder(Ui.pad(16, 22, 8, 22));
         card.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -333,7 +294,7 @@ public final class SettingsPage extends Page {
         return card;
     }
 
-    private static void row(Card card, String title, String description, JComponent control) {
+    static void row(Card card, String title, String description, JComponent control) {
         int y = card.getComponentCount();
         GridBagConstraints c = new GridBagConstraints();
         c.gridy = y;
@@ -360,10 +321,6 @@ public final class SettingsPage extends Page {
 
     // ---- values: what the form holds versus what is stored -------------------------------------------
 
-    private boolean autostartAvailable() {
-        return Os.isWindows() && AutoStart.isSupported();
-    }
-
     private static String cueKey(JComboBox<Cue> box) {
         return box.getSelectedItem() instanceof Cue c ? c.key() : AudioLibraryService.CUE_NONE;
     }
@@ -382,11 +339,6 @@ public final class SettingsPage extends Page {
                 ? p.name() : DeveloperSettings.DEFAULT_MISSED_POLICY);
         m.put(SettingsService.MISSED_GRACE_MIN, grace.getValue().toString());
         m.put(SettingsService.CLOCK_24H, Boolean.toString(clock24.isSelected()));
-        if (!DeveloperSettings.BACKGROUND_RUNNING_ALWAYS_ON) {
-            m.put(SettingsService.MINIMIZE_TO_TRAY, Boolean.toString(tray.isSelected()));
-        }
-        m.put(SettingsService.RETENTION_DAYS, retention.getValue().toString());
-        m.put(SettingsService.AUTOSTART, Boolean.toString(autostart.isSelected()));
         return m;
     }
 
@@ -404,11 +356,6 @@ public final class SettingsPage extends Page {
         m.put(SettingsService.MISSED_POLICY, s.missedPolicy().name());
         m.put(SettingsService.MISSED_GRACE_MIN, Integer.toString(s.graceMinutes()));
         m.put(SettingsService.CLOCK_24H, Boolean.toString(s.clock24()));
-        if (!DeveloperSettings.BACKGROUND_RUNNING_ALWAYS_ON) {
-            m.put(SettingsService.MINIMIZE_TO_TRAY, Boolean.toString(s.minimizeToTray()));
-        }
-        m.put(SettingsService.RETENTION_DAYS, Integer.toString(s.retentionDays()));
-        m.put(SettingsService.AUTOSTART, Boolean.toString(autostartAvailable() && AutoStart.isEnabled()));
         return m;
     }
 
@@ -435,13 +382,6 @@ public final class SettingsPage extends Page {
         missed.setSelectedItem(SettingsService.MissedPolicy.valueOf(v.get(SettingsService.MISSED_POLICY)));
         grace.setValue(Integer.parseInt(v.get(SettingsService.MISSED_GRACE_MIN)));
         clock24.setSelected(Boolean.parseBoolean(v.get(SettingsService.CLOCK_24H)));
-        if (!DeveloperSettings.BACKGROUND_RUNNING_ALWAYS_ON) {
-            tray.setSelected(Boolean.parseBoolean(v.get(SettingsService.MINIMIZE_TO_TRAY)));
-        }
-        retention.setValue(Integer.parseInt(v.get(SettingsService.RETENTION_DAYS)));
-        boolean autoOk = autostartAvailable();
-        autostart.setEnabled(autoOk);
-        autostart.setSelected(autoOk && Boolean.parseBoolean(v.get(SettingsService.AUTOSTART)));
         loading = false;
         updateState();
     }
@@ -513,9 +453,6 @@ public final class SettingsPage extends Page {
         endGap.addChangeListener(e -> changed());
         grace.addChangeListener(e -> changed());
         clock24.addActionListener(e -> changed());
-        tray.addActionListener(e -> changed());
-        retention.addChangeListener(e -> changed());
-        autostart.addActionListener(e -> changed());
         save.addActionListener(e -> save());
         reset.addActionListener(e -> resetToDefaults());
         discard.addActionListener(e -> discardChanges());
@@ -543,22 +480,6 @@ public final class SettingsPage extends Page {
         commitTypedNumbers();
         requestFocusInWindow(); // leave the number box so nothing typed is left behind
         Map<String, String> form = formValues();
-        boolean autoOk = autostartAvailable();
-        boolean wantAuto = Boolean.parseBoolean(form.get(SettingsService.AUTOSTART));
-        boolean hadAuto = Boolean.parseBoolean(saved.get(SettingsService.AUTOSTART));
-        if (autoOk && wantAuto != hadAuto) {
-            try {
-                AutoStart.set(wantAuto);
-            } catch (RuntimeException ex) {
-                autostart.setSelected(hadAuto);
-                updateState();
-                Dialogs.error(this, "Cannot change startup setting", String.valueOf(ex.getMessage()));
-                return;
-            }
-        }
-        if (!autoOk) {
-            form.remove(SettingsService.AUTOSTART);
-        }
         ctx.settings.saveAll(form);
         saved = storedValues();
         updateState();
@@ -584,17 +505,7 @@ public final class SettingsPage extends Page {
         if (previewing != null) {
             ctx.preview.stop();
         }
-        if (autostartAvailable() && AutoStart.isEnabled() != DeveloperSettings.DEFAULT_AUTOSTART) {
-            try {
-                AutoStart.set(DeveloperSettings.DEFAULT_AUTOSTART);
-            } catch (RuntimeException ex) {
-                Dialogs.error(this, "Cannot change startup setting", String.valueOf(ex.getMessage()));
-            }
-        }
         ctx.settings.resetToDefaults();
-        if (autostartAvailable()) {
-            ctx.settings.setQuietly(SettingsService.AUTOSTART, Boolean.toString(AutoStart.isEnabled()));
-        }
         saved = storedValues();
         apply(saved);
         Toast.notice(this, "Settings were reset to their defaults");
@@ -635,13 +546,5 @@ public final class SettingsPage extends Page {
         listen.setIcon(stopMode ? Icons.of(Glyph.STOP, 18, Theme.DANGER) : Icons.of(Glyph.PLAY, 18, Theme.TEXT_MUTED));
         listen.setToolTipText(stopMode ? "Stop the preview" : "Preview on this computer's default output");
         listen.setEnabled(stopMode || !cueKey(box).isEmpty());
-    }
-
-    private void openDataFolder() {
-        try {
-            java.awt.Desktop.getDesktop().open(AppPaths.dataDir().toFile());
-        } catch (Exception e) {
-            Dialogs.error(this, "Cannot open folder", AppPaths.dataDir() + "\n\n" + e.getMessage());
-        }
     }
 }

@@ -151,6 +151,38 @@ public final class Database implements AutoCloseable {
         }
     }
 
+    /** Size of the database file in bytes (0 if it cannot be read). */
+    public long fileSize() {
+        try {
+            return java.nio.file.Files.size(file);
+        } catch (IOException e) {
+            return 0;
+        }
+    }
+
+    /** Writes a consistent copy of the whole database to {@code target} while FAM keeps running. */
+    public synchronized void backupTo(java.nio.file.Path target) {
+        try {
+            java.nio.file.Files.deleteIfExists(target);
+        } catch (IOException e) {
+            throw new DataAccessException("Cannot replace " + target + ": " + e.getMessage(), e);
+        }
+        exec(c -> {
+            try (Statement st = c.createStatement()) {
+                st.execute("VACUUM INTO '" + target.toAbsolutePath().toString().replace("'", "''") + "'");
+            }
+        });
+    }
+
+    /** Rewrites the database file to give back unused space. */
+    public synchronized void compact() {
+        exec(c -> {
+            try (Statement st = c.createStatement()) {
+                st.execute("VACUUM");
+            }
+        });
+    }
+
     /** Quick health probe for the dashboard. */
     public boolean isHealthy() {
         try {

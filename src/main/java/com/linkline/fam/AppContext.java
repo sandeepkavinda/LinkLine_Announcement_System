@@ -52,6 +52,7 @@ public final class AppContext implements AutoCloseable {
     public AppContext() {
         db = new Database(AppPaths.databaseFile());
         settings = new SettingsService(new SettingsRepository(db), bus);
+        com.linkline.fam.platform.LogSetup.apply(settings.logLevel());
         history = new HistoryRepository(db);
         scheduleRepo = new ScheduleRepository(db);
         audioRepo = new AudioRepository(db);

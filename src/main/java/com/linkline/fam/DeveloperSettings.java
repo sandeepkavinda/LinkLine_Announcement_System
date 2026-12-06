@@ -4,18 +4,19 @@ package com.linkline.fam;
  * Settings that only the developer changes (edit the values here and rebuild).
  *
  * <p>Nothing in this file appears as an editable option for the person using FAM. The default
- * values below are also what "Reset to defaults" in Settings restores.
+ * values below are also what "Reset to defaults" in Settings (and on the Developer page) restores.
  */
 public final class DeveloperSettings {
 
-    // ---- locked behaviour ----------------------------------------------------------------------
+    // ---- access to the Developer page ---------------------------------------------------------
 
     /**
-     * Background running. When {@code true}, closing the window always keeps FAM running in the system
-     * tray so scheduled announcements keep playing, and the user cannot turn this off (Settings shows
-     * it as "Always on"). Set to {@code false} to give the user a normal on/off checkbox again.
+     * Passcode asked for before the hidden Developer page opens. Change it before you hand FAM over.
+     * Leave it empty ("") to open the page without a passcode.
+     *
+     * <p>Open the page with Ctrl+Shift+F12, or by clicking the company logo in the sidebar 7 times.
      */
-    public static final boolean BACKGROUND_RUNNING_ALWAYS_ON = true;
+    public static final String DEVELOPER_PASSCODE = "sandeep";
 
     // ---- default values (used on first run and by "Reset to defaults") ------------------------
 
@@ -23,7 +24,7 @@ public final class DeveloperSettings {
     public static final boolean DEFAULT_DUCK_ENABLED = true;
 
     /** Percentage of its normal volume that other applications are lowered to (5 to 95). */
-    public static final int DEFAULT_DUCK_PERCENT = 15;
+    public static final int DEFAULT_DUCK_PERCENT = 20;
 
     /** Milliseconds other applications take to fade down before an announcement and back up after it (0 = instant). */
     public static final int DEFAULT_DUCK_FADE_MS = 800;
@@ -37,8 +38,11 @@ public final class DeveloperSettings {
     /** Show times in the 24-hour format. */
     public static final boolean DEFAULT_CLOCK_24H = false;
 
-    /** Only used when {@link #BACKGROUND_RUNNING_ALWAYS_ON} is {@code false}. */
+    /** Background running: closing the window keeps FAM in the system tray so announcements keep playing. */
     public static final boolean DEFAULT_MINIMIZE_TO_TRAY = true;
+
+    /** How much FAM writes to its log files: WARNING (quiet), INFO (normal) or FINE (detailed). */
+    public static final String DEFAULT_LOG_LEVEL = "INFO";
 
     /** Start FAM when the user signs in to Windows (installed version only). */
     public static final boolean DEFAULT_AUTOSTART = false;

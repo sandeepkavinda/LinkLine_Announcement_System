@@ -56,6 +56,7 @@ public final class SettingsService {
     public static final String MINIMIZE_TO_TRAY = "app.minimizeToTray";
     public static final String AUTOSTART = "app.autostart";
     public static final String RETENTION_DAYS = "history.retentionDays";
+    public static final String LOG_LEVEL = "dev.logLevel";
     public static final String LAST_CHECK = "scheduler.lastCheck";
     public static final String TRAY_HINT_SHOWN = "app.trayHintShown";
     /** Sound played before / after every announcement; see AudioLibraryService.cueSource for the values. */
@@ -177,10 +178,15 @@ public final class SettingsService {
         return getBool(CLOCK_24H, DeveloperSettings.DEFAULT_CLOCK_24H);
     }
 
-    /** Always true when the developer has locked background running (see {@link DeveloperSettings}). */
+    /** Background running; changed only on the Developer page. */
     public boolean minimizeToTray() {
-        return DeveloperSettings.BACKGROUND_RUNNING_ALWAYS_ON
-                || getBool(MINIMIZE_TO_TRAY, DeveloperSettings.DEFAULT_MINIMIZE_TO_TRAY);
+        return getBool(MINIMIZE_TO_TRAY, DeveloperSettings.DEFAULT_MINIMIZE_TO_TRAY);
+    }
+
+    /** WARNING, INFO or FINE. */
+    public String logLevel() {
+        String v = get(LOG_LEVEL, DeveloperSettings.DEFAULT_LOG_LEVEL).strip().toUpperCase(java.util.Locale.ROOT);
+        return v.equals("WARNING") || v.equals("FINE") ? v : "INFO";
     }
 
     public boolean autostartDefault() {
@@ -216,7 +222,7 @@ public final class SettingsService {
 
     // ---- saving several settings at once ----------------------------------------------------
 
-    /** The developer's default value for every setting the Settings page edits. */
+    /** The developer's default value for every setting the Settings page edits (not the Developer page). */
     public Map<String, String> defaults() {
         Map<String, String> m = new LinkedHashMap<>();
         m.put(DUCK_ENABLED, Boolean.toString(DeveloperSettings.DEFAULT_DUCK_ENABLED));
@@ -229,10 +235,15 @@ public final class SettingsService {
         m.put(MISSED_POLICY, DeveloperSettings.DEFAULT_MISSED_POLICY);
         m.put(MISSED_GRACE_MIN, Integer.toString(DeveloperSettings.DEFAULT_GRACE_MINUTES));
         m.put(CLOCK_24H, Boolean.toString(DeveloperSettings.DEFAULT_CLOCK_24H));
-        if (!DeveloperSettings.BACKGROUND_RUNNING_ALWAYS_ON) {
-            m.put(MINIMIZE_TO_TRAY, Boolean.toString(DeveloperSettings.DEFAULT_MINIMIZE_TO_TRAY));
-        }
+        return m;
+    }
+
+    /** The default for every setting on the Developer page. */
+    public Map<String, String> developerDefaults() {
+        Map<String, String> m = new LinkedHashMap<>();
+        m.put(MINIMIZE_TO_TRAY, Boolean.toString(DeveloperSettings.DEFAULT_MINIMIZE_TO_TRAY));
         m.put(RETENTION_DAYS, Integer.toString(DeveloperSettings.DEFAULT_RETENTION_DAYS));
+        m.put(LOG_LEVEL, DeveloperSettings.DEFAULT_LOG_LEVEL);
         return m;
     }
 
@@ -245,5 +256,9 @@ public final class SettingsService {
 
     public void resetToDefaults() {
         saveAll(defaults());
+    }
+
+    public void resetDeveloperToDefaults() {
+        saveAll(developerDefaults());
     }
 }

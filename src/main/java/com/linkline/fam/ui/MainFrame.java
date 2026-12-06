@@ -2,6 +2,7 @@ package com.linkline.fam.ui;
 
 import com.linkline.fam.AppContext;
 import com.linkline.fam.AppInfo;
+import com.linkline.fam.DeveloperSettings;
 import com.linkline.fam.service.DeviceService;
 import com.linkline.fam.service.EventBus;
 import com.linkline.fam.ui.components.Icons;
@@ -10,6 +11,7 @@ import com.linkline.fam.ui.components.NavItem;
 import com.linkline.fam.ui.components.Page;
 import com.linkline.fam.ui.pages.AudioLibraryPage;
 import com.linkline.fam.ui.pages.DashboardPage;
+import com.linkline.fam.ui.pages.DeveloperPage;
 import com.linkline.fam.ui.pages.DevicesPage;
 import com.linkline.fam.ui.pages.HistoryPage;
 import com.linkline.fam.ui.pages.SchedulesPage;
@@ -58,6 +60,10 @@ public final class MainFrame extends JFrame {
     private final JLabel sidebarStatus = Ui.label("", 12f, Theme.TEXT_MUTED, Font.PLAIN);
     private final Timer ticker = new Timer(1000, e -> tick());
     private int current = -1;
+    private boolean developerUnlocked;
+    private JPanel developerEntry;
+    private int logoClicks;
+    private long firstLogoClick;
     private boolean pulse;
 
     public MainFrame(AppContext ctx, Runnable onExit, Runnable onClose) {
@@ -78,6 +84,7 @@ public final class MainFrame extends JFrame {
         pages.add(new DevicesPage(ctx));
         pages.add(new HistoryPage(ctx));
         pages.add(new SettingsPage(ctx));
+        pages.add(new DeveloperPage(ctx, this::lockDeveloper)); // index 6: hidden until unlocked
         for (int i = 0; i < pages.size(); i++) {
             pageArea.add(pages.get(i), "p" + i);
         }
@@ -147,6 +154,12 @@ public final class MainFrame extends JFrame {
         brand.setAlignmentX(0f);
         brand.setMaximumSize(new Dimension(Integer.MAX_VALUE, 84));
         brand.setToolTipText(AppInfo.SHORT_NAME + " · " + AppInfo.PRODUCT + " — " + AppInfo.SUBTITLE);
+        brand.addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override
+            public void mouseClicked(java.awt.event.MouseEvent e) {
+                countLogoClick();
+            }
+        });
         side.add(brand);
         side.add(Ui.vgap(22));
 
@@ -161,6 +174,18 @@ public final class MainFrame extends JFrame {
             side.add(item);
             side.add(Ui.vgap(4));
         }
+
+        // the Developer entry stays hidden until the page is unlocked
+        NavItem dev = new NavItem(Glyph.SLIDERS, "Developer", () -> navigate(6));
+        dev.setAlignmentX(0f);
+        navItems.add(dev);
+        developerEntry = Ui.transparent(null);
+        developerEntry.setLayout(new BoxLayout(developerEntry, BoxLayout.Y_AXIS));
+        developerEntry.setAlignmentX(0f);
+        developerEntry.add(dev);
+        developerEntry.add(Ui.vgap(4));
+        developerEntry.setVisible(false);
+        side.add(developerEntry);
         side.add(javax.swing.Box.createVerticalGlue());
 
         JPanel foot = Ui.transparent(new BorderLayout(0, 6));
@@ -238,6 +263,71 @@ public final class MainFrame extends JFrame {
                 }
             });
         }
+        root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(
+                KeyStroke.getKeyStroke(KeyEvent.VK_F12, KeyEvent.CTRL_DOWN_MASK | KeyEvent.SHIFT_DOWN_MASK), "developer");
+        root.getActionMap().put("developer", new AbstractAction() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                openDeveloper();
+            }
+        });
+    }
+
+    // ---- the hidden Developer page ---------------------------------------------------------------
+
+    private void countLogoClick() {
+        long now = System.currentTimeMillis();
+        if (logoClicks == 0 || now - firstLogoClick > 4000) {
+            logoClicks = 0;
+            firstLogoClick = now;
+        }
+        if (++logoClicks >= 7) {
+            logoClicks = 0;
+            openDeveloper();
+        }
+    }
+
+    /** Asks for the developer passcode (if one is set), then shows and opens the Developer page. */
+    public void openDeveloper() {
+        if (developerUnlocked) {
+            navigate(6);
+            return;
+        }
+        String passcode = DeveloperSettings.DEVELOPER_PASSCODE;
+        if (passcode != null && !passcode.isEmpty()) {
+            javax.swing.JPasswordField field = new javax.swing.JPasswordField(18);
+            Object[] message = {"Enter the developer passcode:", field};
+            javax.swing.JOptionPane pane = new javax.swing.JOptionPane(message, javax.swing.JOptionPane.PLAIN_MESSAGE,
+                    javax.swing.JOptionPane.OK_CANCEL_OPTION);
+            javax.swing.JDialog dialog = pane.createDialog(this, "Developer");
+            dialog.addWindowFocusListener(new java.awt.event.WindowAdapter() {
+                @Override
+                public void windowGainedFocus(WindowEvent e) {
+                    field.requestFocusInWindow();
+                }
+            });
+            dialog.setVisible(true);
+            Object choice = pane.getValue();
+            boolean ok = choice instanceof Integer i && i == javax.swing.JOptionPane.OK_OPTION;
+            String typed = new String(field.getPassword());
+            java.util.Arrays.fill(field.getPassword(), '\0');
+            if (!ok) {
+                return;
+            }
+            if (!typed.equals(passcode)) {
+                Toast.error(this, "Incorrect passcode");
+                return;
+            }
+        }
+        developerUnlocked = true;
+        developerEntry.setVisible(true);
+        navigate(6);
+    }
+
+    private void lockDeveloper() {
+        developerUnlocked = false;
+        developerEntry.setVisible(false);
+        navigate(0);
     }
 
     // ---- navigation -----------------------------------------------------------------------------

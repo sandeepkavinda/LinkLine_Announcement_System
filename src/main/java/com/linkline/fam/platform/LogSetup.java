@@ -36,4 +36,14 @@ public final class LogSetup {
         }
         root.setLevel(Level.INFO);
     }
+
+    /** Changes how much is logged, right away: "WARNING", "INFO" or "FINE". */
+    public static void apply(String name) {
+        Level level = "WARNING".equals(name) ? Level.WARNING : "FINE".equals(name) ? Level.FINE : Level.INFO;
+        Logger root = Logger.getLogger("");
+        root.setLevel(level);
+        for (Handler h : root.getHandlers()) {
+            h.setLevel(level);
+        }
+    }
 }
