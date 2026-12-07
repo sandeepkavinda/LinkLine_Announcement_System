@@ -134,13 +134,14 @@ public final class AudioActions {
             body.add(use);
             body.add(Ui.vgap(6));
             List<Object> choices = new ArrayList<>();
+            choices.add(NONE); // first, and selected by default: the safe choice
             for (AudioItem a : ctx.library.list()) {
                 if (a.id() != item.id()) {
                     choices.add(a);
                 }
             }
-            choices.add(NONE);
             JComboBox<Object> combo = new JComboBox<>(choices.toArray());
+            combo.setSelectedIndex(0);
             combo.setAlignmentX(Component.LEFT_ALIGNMENT);
             combo.setMaximumSize(new Dimension(Integer.MAX_VALUE, 36));
             body.add(combo);

@@ -124,6 +124,9 @@ public final class Tables {
         public Component getTableCellRendererComponent(JTable table, Object value, boolean selected, boolean focus,
                                                        int row, int column) {
             String text = value instanceof IconText it ? it.text() : value == null ? "" : value.toString();
+            // DefaultTableCellRenderer remembers the last colour it was given and reuses it for the next
+            // row, so a yellow "No audio" cell would turn every cell drawn after it yellow. Start clean.
+            setForeground(null);
             super.getTableCellRendererComponent(table, text, selected, false, row, column);
             setBorder(Ui.pad(0, 12, 0, 8));
             setIcon(null);
