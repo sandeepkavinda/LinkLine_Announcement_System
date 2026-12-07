@@ -165,7 +165,7 @@ public final class SettingsService {
 
     /** Percentage of the original volume that other applications are lowered to (default 50). */
     public int duckPercent() {
-        return Math.max(5, Math.min(95, getInt(DUCK_PERCENT, DeveloperSettings.DEFAULT_DUCK_PERCENT)));
+        return Math.max(0, Math.min(95, getInt(DUCK_PERCENT, DeveloperSettings.DEFAULT_DUCK_PERCENT)));
     }
 
     public MissedPolicy missedPolicy() {

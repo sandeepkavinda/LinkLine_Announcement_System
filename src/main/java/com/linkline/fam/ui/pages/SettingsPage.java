@@ -95,7 +95,7 @@ public final class SettingsPage extends Page {
     private final JButton exportButton = Ui.button("Export…", Glyph.EXPORT, Ui.Kind.SECONDARY);
     private final JButton importButton = Ui.button("Import…", Glyph.IMPORT, Ui.Kind.SECONDARY);
     private final JCheckBox duck = new JCheckBox("Lower other applications while an announcement plays");
-    private final JSlider duckLevel = new JSlider(5, 95, 50);
+    private final JSlider duckLevel = new JSlider(0, 95, 50);
     private final JLabel duckValue = Ui.label("50%", 13f, Theme.TEXT, Font.BOLD);
     private final JComboBox<Cue> startSound = Ui.combo(new Cue[0]);
     private final JComboBox<Cue> endSound = Ui.combo(new Cue[0]);
