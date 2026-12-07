@@ -143,6 +143,10 @@ public final class DashboardPage extends Page {
     private final Timeline timeline = new Timeline();
     private final JLabel todayDate = Ui.muted("");
     private final Timer ticker = new Timer(1000, e -> tick());
+    /** Banners at the top: public holiday today, announcements paused. Hidden when there is nothing to say. */
+    private final JPanel notices = Ui.transparent(null);
+    private final JPanel noticeWrap = Ui.transparent(null);
+    private String noticeKey = "";
 
     private Snapshot snapshot;
     private LocalDateTime nextAt;
@@ -154,6 +158,15 @@ public final class DashboardPage extends Page {
 
         JPanel content = Ui.transparent(null);
         content.setLayout(new BoxLayout(content, BoxLayout.Y_AXIS));
+
+        notices.setLayout(new BoxLayout(notices, BoxLayout.Y_AXIS));
+        noticeWrap.setLayout(new BoxLayout(noticeWrap, BoxLayout.Y_AXIS));
+        notices.setAlignmentX(Component.LEFT_ALIGNMENT);
+        noticeWrap.setAlignmentX(Component.LEFT_ALIGNMENT);
+        noticeWrap.add(notices);
+        noticeWrap.add(Ui.vgap(Theme.GAP));
+        noticeWrap.setVisible(false);
+        content.add(noticeWrap);
 
         JPanel stats = Ui.transparent(new GridLayout(1, 4, Theme.GAP, 0));
         stats.add(totalCard);
@@ -336,6 +349,7 @@ public final class DashboardPage extends Page {
         if (s == null) {
             return;
         }
+        updateNotices();
         totalCard.value.setText(String.valueOf(s.total()));
         totalCard.sub.setText(s.total() == 1 ? "announcement schedule" : "announcement schedules");
         activeCard.value.setText(String.valueOf(s.active()));
@@ -475,6 +489,71 @@ public final class DashboardPage extends Page {
             }
         }
         updateSystemStatus(job);
+        updateNotices();
+    }
+
+    /** Shows a banner when today is a public holiday or announcements are paused; hides it otherwise. */
+    private void updateNotices() {
+        List<Object[]> rows = new java.util.ArrayList<>();
+        var holiday = ctx.settings.holidayOn(LocalDate.now());
+        if (holiday.isPresent()) {
+            String name = holiday.get().name();
+            rows.add(new Object[] {Glyph.CALENDAR, "Today is a public holiday" + (name.isEmpty() ? "" : " (" + name + ")")
+                    + ". Scheduled announcements will not play today."});
+        }
+        LocalDateTime until = ctx.settings.pausedUntil();
+        if (until != null) {
+            rows.add(new Object[] {Glyph.PAUSE, "Announcements are paused until " + Fmt.dateTime(until)
+                    + ". Scheduled announcements will not play until then. You can change this in Settings."});
+        }
+        StringBuilder key = new StringBuilder();
+        rows.forEach(r -> key.append(r[1]).append('\n'));
+        if (key.toString().equals(noticeKey)) {
+            return;
+        }
+        noticeKey = key.toString();
+        notices.removeAll();
+        for (int i = 0; i < rows.size(); i++) {
+            if (i > 0) {
+                notices.add(Ui.vgap(8));
+            }
+            notices.add(noticeRow((Glyph) rows.get(i)[0], (String) rows.get(i)[1]));
+        }
+        noticeWrap.setVisible(!rows.isEmpty());
+        notices.revalidate();
+        noticeWrap.revalidate();
+        noticeWrap.repaint();
+    }
+
+    private static JComponent noticeRow(Glyph glyph, String text) {
+        JPanel p = new JPanel(new BorderLayout()) {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                java.awt.geom.RoundRectangle2D shape = new java.awt.geom.RoundRectangle2D.Double(0.5, 0.5,
+                        getWidth() - 1, getHeight() - 1, Theme.RADIUS * 2, Theme.RADIUS * 2);
+                g2.setColor(Theme.alpha(Theme.WARNING, 30));
+                g2.fill(shape);
+                g2.setColor(Theme.alpha(Theme.WARNING, 120));
+                g2.draw(shape);
+                g2.dispose();
+                super.paintComponent(g);
+            }
+
+            @Override
+            public Dimension getMaximumSize() {
+                return new Dimension(Integer.MAX_VALUE, getPreferredSize().height);
+            }
+        };
+        p.setOpaque(false);
+        p.setBorder(Ui.pad(12, 16, 12, 16));
+        JLabel l = Ui.label(text, 13.5f, Theme.TEXT, Font.PLAIN);
+        l.setIcon(Icons.of(glyph, 20, Theme.WARNING));
+        l.setIconTextGap(12);
+        p.add(l, BorderLayout.CENTER);
+        p.setAlignmentX(Component.LEFT_ALIGNMENT);
+        return p;
     }
 
     private void updateSystemStatus(Optional<AnnouncementService.Job> job) {
@@ -485,9 +564,11 @@ public final class DashboardPage extends Page {
             schedulerRow.set(Theme.DANGER, sch.lastError() == null ? "Not running" : "Stopped: " + sch.lastError());
         }
 
-        outputRow.set(Theme.ACCENT, ctx.devices.announcementOutputName());
-
         DeviceService.SelectionStatus st = ctx.devices.selectionStatus();
+        outputRow.set(st.health() == DeviceService.Health.OK ? Theme.SUCCESS
+                : st.health() == DeviceService.Health.WARNING ? Theme.WARNING : Theme.DANGER,
+                ctx.devices.announcementOutputName());
+
         switch (st.health()) {
             case OK:
                 connectionRow.set(Theme.SUCCESS, "Connected");

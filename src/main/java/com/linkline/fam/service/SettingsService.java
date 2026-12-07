@@ -250,6 +250,11 @@ public final class SettingsService {
         return t != null && t.isAfter(java.time.LocalDateTime.now()) ? t : null;
     }
 
+    /** The public holiday that falls on {@code day}, if any. */
+    public java.util.Optional<Holiday> holidayOn(java.time.LocalDate day) {
+        return holidays().stream().filter(h -> h.date().equals(day)).findFirst();
+    }
+
     public java.util.List<Holiday> holidays() {
         return parseHolidays(get(HOLIDAYS, ""));
     }
