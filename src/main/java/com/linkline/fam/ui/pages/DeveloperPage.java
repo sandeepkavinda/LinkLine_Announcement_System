@@ -6,6 +6,7 @@ import com.linkline.fam.DeveloperSettings;
 import com.linkline.fam.platform.AutoStart;
 import com.linkline.fam.platform.LogSetup;
 import com.linkline.fam.platform.Os;
+import com.linkline.fam.service.AudioLibraryService;
 import com.linkline.fam.service.SettingsService;
 import com.linkline.fam.ui.Async;
 import com.linkline.fam.ui.Dialogs;
@@ -25,11 +26,14 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
+import javax.swing.DefaultComboBoxModel;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
@@ -56,6 +60,16 @@ public final class DeveloperPage extends Page {
         }
     }
 
+    /** One entry in the opening / closing sound lists. */
+    private record Cue(String key, String label) {
+        @Override
+        public String toString() {
+            return label;
+        }
+    }
+
+    private static final String P = SettingsService.DEFAULT_PREFIX;
+
     private static final Level[] LEVELS = {
         new Level("WARNING", "Quiet: problems only"),
         new Level("INFO", "Normal"),
@@ -66,6 +80,19 @@ public final class DeveloperPage extends Page {
     private final JCheckBox autostart = new JCheckBox("Start FAM when the user signs in to Windows");
     private final JSpinner retention = new JSpinner(new SpinnerNumberModel(365, 7, 3650, 7));
     private final JComboBox<Level> logLevel = Ui.combo(LEVELS);
+
+    // defaults handed to users (shown on their Settings page, restored by their "Reset to defaults")
+    private final JCheckBox udDuck = new JCheckBox("Lower other applications while an announcement plays");
+    private final JSpinner udDuckPercent = new JSpinner(new SpinnerNumberModel(50, 0, 95, 5));
+    private final JSpinner udFade = new JSpinner(new SpinnerNumberModel(0.8, 0.0, 5.0, 0.1));
+    private final JSpinner udVolume = new JSpinner(new SpinnerNumberModel(100, 5, 100, 5));
+    private final JComboBox<Cue> udStart = Ui.combo(new Cue[0]);
+    private final JComboBox<Cue> udEnd = Ui.combo(new Cue[0]);
+    private final JSpinner udStartGap = new JSpinner(new SpinnerNumberModel(0.5, 0.0, 30.0, 0.5));
+    private final JSpinner udEndGap = new JSpinner(new SpinnerNumberModel(0.5, 0.0, 30.0, 0.5));
+    private final JComboBox<SettingsService.MissedPolicy> udMissed = Ui.combo(SettingsService.MissedPolicy.values());
+    private final JSpinner udGrace = new JSpinner(new SpinnerNumberModel(10, 1, 720, 1));
+    private final JCheckBox ud24h = new JCheckBox("Show times in the 24-hour format");
 
     private final JLabel pending = Ui.label("", 12.5f, Theme.TEXT_MUTED, Font.PLAIN);
     private final JButton save = Ui.button("Save changes", Glyph.CHECK, Ui.Kind.PRIMARY);
@@ -92,6 +119,10 @@ public final class DeveloperPage extends Page {
                         ? "Opens FAM minimized to the tray when the user signs in to Windows."
                         : "Available in the installed version of FAM (FAM.exe).", autostart);
         column.add(behaviour);
+
+        // ---- defaults for users
+        column.add(Ui.vgap(16));
+        column.add(userDefaultsCard());
 
         // ---- data and history
         column.add(Ui.vgap(16));
@@ -158,6 +189,27 @@ public final class DeveloperPage extends Page {
             field.setFocusLostBehavior(JFormattedTextField.COMMIT_OR_REVERT);
         }
 
+        for (JSpinner sp : new JSpinner[] {udDuckPercent, udFade, udVolume, udStartGap, udEndGap, udGrace}) {
+            sp.setPreferredSize(new Dimension(90, 34));
+            if (sp.getEditor() instanceof JSpinner.DefaultEditor ed) {
+                if (ed.getTextField().getFormatter() instanceof DefaultFormatter f) {
+                    f.setCommitsOnValidEdit(true);
+                }
+                ed.getTextField().setFocusLostBehavior(JFormattedTextField.COMMIT_OR_REVERT);
+            }
+            sp.addChangeListener(e -> changed());
+        }
+        udFade.setEditor(new JSpinner.NumberEditor(udFade, "0.0"));
+        udStartGap.setEditor(new JSpinner.NumberEditor(udStartGap, "0.0"));
+        udEndGap.setEditor(new JSpinner.NumberEditor(udEndGap, "0.0"));
+        udStart.setPreferredSize(new Dimension(250, 34));
+        udEnd.setPreferredSize(new Dimension(250, 34));
+        udMissed.setPreferredSize(new Dimension(290, 34));
+        udDuck.addActionListener(e -> changed());
+        ud24h.addActionListener(e -> changed());
+        udStart.addActionListener(e -> changed());
+        udEnd.addActionListener(e -> changed());
+        udMissed.addActionListener(e -> changed());
         tray.addActionListener(e -> changed());
         autostart.addActionListener(e -> changed());
         retention.addChangeListener(e -> changed());
@@ -197,6 +249,103 @@ public final class DeveloperPage extends Page {
         return bar;
     }
 
+    private Card userDefaultsCard() {
+        Card card = SettingsPage.section("Defaults for users");
+        SettingsPage.row(card, "How defaults work",
+                "These are the values users start with, and the ones \"Reset to defaults\" in their Settings restores. "
+                        + "Anything left at its built-in value follows DeveloperSettings.java.", Ui.transparent(new BorderLayout()));
+        // same order and names as the user's Settings page
+        SettingsPage.row(card, "Announcement volume",
+                "How loud FAM's own announcements and sounds play, in percent (5 to 100).", unit(udVolume, "%"));
+        SettingsPage.row(card, "Announcement priority",
+                "Lower other applications' volume while an announcement plays.", udDuck);
+        SettingsPage.row(card, "Lowered volume",
+                "Other applications play at this share of their normal volume during an announcement (0 to 95).",
+                unit(udDuckPercent, "%"));
+        SettingsPage.row(card, "Fade time",
+                "How long other applications take to fade down before an announcement, and back up after it. 0 is instant.",
+                unit(udFade, "seconds"));
+        SettingsPage.row(card, "Opening sound",
+                "Played once before each announcement, through the announcement output.", udStart);
+        SettingsPage.row(card, "Pause after the opening sound",
+                "Silence between the opening sound and the start of the announcement.", unit(udStartGap, "seconds"));
+        SettingsPage.row(card, "Closing sound",
+                "Played once after each announcement. Choose \u201cNone\u201d to play no sound.", udEnd);
+        SettingsPage.row(card, "Pause before the closing sound",
+                "Silence between the end of the announcement and the closing sound.", unit(udEndGap, "seconds"));
+        SettingsPage.row(card, "When FAM was not running",
+                "Announcements that were due while FAM was closed, or the computer was asleep.", udMissed);
+        SettingsPage.row(card, "Grace period",
+                "Used by \u201cPlay if the delay is within the grace period\u201d.", unit(udGrace, "minutes"));
+        SettingsPage.row(card, "Time format", "How times are shown throughout FAM.", ud24h);
+
+        JButton builtIn = Ui.button("Use built-in values", Glyph.REFRESH, Ui.Kind.SECONDARY);
+        builtIn.setToolTipText("Fill these fields with the values written in DeveloperSettings.java (press Save to keep them)");
+        builtIn.addActionListener(e -> {
+            Map<String, String> v = formValues();
+            ctx.settings.builtInDefaults().forEach((k, val) -> v.put(P + k, val));
+            apply(v);
+            changed();
+        });
+        JButton applyNow = Ui.button("Apply to this PC now", Glyph.CHECK, Ui.Kind.SECONDARY);
+        applyNow.setToolTipText("Set this PC's Settings to the saved defaults, as if the user pressed Reset to defaults");
+        applyNow.addActionListener(e -> applyDefaultsNow());
+        JPanel buttons = Ui.transparent(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        buttons.add(builtIn);
+        buttons.add(applyNow);
+        SettingsPage.row(card, "This computer",
+                "\"Apply to this PC now\" sets the user Settings on this PC to the saved defaults. Use it when you "
+                        + "prepare a PC before handing it over.", buttons);
+        return card;
+    }
+
+    private static JPanel unit(JSpinner spinner, String text) {
+        JPanel p = Ui.transparent(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        p.add(spinner);
+        p.add(Ui.muted(text));
+        return p;
+    }
+
+    private void applyDefaultsNow() {
+        if (isDirty()) {
+            Toast.notice(this, "Save your changes first, then apply the defaults");
+            return;
+        }
+        if (!Dialogs.confirm(this, "Apply defaults",
+                "Set this PC's Settings (volume, sounds, missed announcements, time format) to the defaults above?",
+                "Apply", false)) {
+            return;
+        }
+        ctx.settings.resetToDefaults();
+        Toast.info(this, "This PC's settings now use the defaults");
+    }
+
+    private static String cueKey(JComboBox<Cue> box) {
+        return box.getSelectedItem() instanceof Cue c ? c.key() : AudioLibraryService.CUE_NONE;
+    }
+
+    private void fillCues(JComboBox<Cue> box, String key) {
+        List<Cue> cues = new ArrayList<>();
+        cues.add(new Cue(AudioLibraryService.CUE_NONE, "None"));
+        cues.add(new Cue(AudioLibraryService.CUE_CHIME_RISING, "Rising chime (built-in)"));
+        cues.add(new Cue(AudioLibraryService.CUE_CHIME_FALLING, "Falling chime (built-in)"));
+        for (var item : ctx.library.list()) {
+            cues.add(new Cue(AudioLibraryService.cueKeyOf(item), item.displayName()));
+        }
+        box.setModel(new DefaultComboBoxModel<>(cues.toArray(new Cue[0])));
+        Cue selected = cues.get(0);
+        for (Cue c : cues) {
+            if (c.key().equals(key)) {
+                selected = c;
+            }
+        }
+        box.setSelectedItem(selected);
+    }
+
+    private static int millis(JSpinner spinner) {
+        return (int) Math.round(((Number) spinner.getValue()).doubleValue() * 1000);
+    }
+
     private JPanel retentionRow() {
         JPanel p = Ui.transparent(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         retention.setPreferredSize(new Dimension(90, 34));
@@ -217,6 +366,18 @@ public final class DeveloperPage extends Page {
         m.put(SettingsService.RETENTION_DAYS, retention.getValue().toString());
         m.put(SettingsService.LOG_LEVEL, logLevel.getSelectedItem() instanceof Level l ? l.key() : "INFO");
         m.put(SettingsService.AUTOSTART, Boolean.toString(autostart.isSelected()));
+        m.put(P + SettingsService.DUCK_ENABLED, Boolean.toString(udDuck.isSelected()));
+        m.put(P + SettingsService.DUCK_PERCENT, udDuckPercent.getValue().toString());
+        m.put(P + SettingsService.DUCK_FADE_MS, Integer.toString(millis(udFade)));
+        m.put(P + SettingsService.MASTER_VOLUME, udVolume.getValue().toString());
+        m.put(P + SettingsService.SOUND_START, cueKey(udStart));
+        m.put(P + SettingsService.SOUND_START_GAP_MS, Integer.toString(millis(udStartGap)));
+        m.put(P + SettingsService.SOUND_END, cueKey(udEnd));
+        m.put(P + SettingsService.SOUND_END_GAP_MS, Integer.toString(millis(udEndGap)));
+        m.put(P + SettingsService.MISSED_POLICY, udMissed.getSelectedItem() instanceof SettingsService.MissedPolicy mp
+                ? mp.name() : DeveloperSettings.DEFAULT_MISSED_POLICY);
+        m.put(P + SettingsService.MISSED_GRACE_MIN, udGrace.getValue().toString());
+        m.put(P + SettingsService.CLOCK_24H, Boolean.toString(ud24h.isSelected()));
         return m;
     }
 
@@ -227,6 +388,7 @@ public final class DeveloperPage extends Page {
         m.put(SettingsService.RETENTION_DAYS, Integer.toString(s.retentionDays()));
         m.put(SettingsService.LOG_LEVEL, s.logLevel());
         m.put(SettingsService.AUTOSTART, Boolean.toString(autostartAvailable() && AutoStart.isEnabled()));
+        s.defaults().forEach((key, value) -> m.put(P + key, value));
         return m;
     }
 
@@ -246,6 +408,17 @@ public final class DeveloperPage extends Page {
         boolean autoOk = autostartAvailable();
         autostart.setEnabled(autoOk);
         autostart.setSelected(autoOk && Boolean.parseBoolean(v.get(SettingsService.AUTOSTART)));
+        udDuck.setSelected(Boolean.parseBoolean(v.get(P + SettingsService.DUCK_ENABLED)));
+        udDuckPercent.setValue(Integer.parseInt(v.get(P + SettingsService.DUCK_PERCENT)));
+        udFade.setValue(Integer.parseInt(v.get(P + SettingsService.DUCK_FADE_MS)) / 1000.0);
+        udVolume.setValue(Integer.parseInt(v.get(P + SettingsService.MASTER_VOLUME)));
+        fillCues(udStart, v.get(P + SettingsService.SOUND_START));
+        udStartGap.setValue(Integer.parseInt(v.get(P + SettingsService.SOUND_START_GAP_MS)) / 1000.0);
+        fillCues(udEnd, v.get(P + SettingsService.SOUND_END));
+        udEndGap.setValue(Integer.parseInt(v.get(P + SettingsService.SOUND_END_GAP_MS)) / 1000.0);
+        udMissed.setSelectedItem(SettingsService.MissedPolicy.valueOf(v.get(P + SettingsService.MISSED_POLICY)));
+        udGrace.setValue(Integer.parseInt(v.get(P + SettingsService.MISSED_GRACE_MIN)));
+        ud24h.setSelected(Boolean.parseBoolean(v.get(P + SettingsService.CLOCK_24H)));
         loading = false;
         updateState();
     }
@@ -265,6 +438,11 @@ public final class DeveloperPage extends Page {
     }
 
     private void updateState() {
+        udDuckPercent.setEnabled(udDuck.isSelected());
+        udFade.setEnabled(udDuck.isSelected());
+        udStartGap.setEnabled(!cueKey(udStart).isEmpty());
+        udEndGap.setEnabled(!cueKey(udEnd).isEmpty());
+        udGrace.setEnabled(udMissed.getSelectedItem() == SettingsService.MissedPolicy.GRACE);
         boolean dirty = isDirty();
         save.setEnabled(dirty);
         discard.setEnabled(dirty);
@@ -281,13 +459,21 @@ public final class DeveloperPage extends Page {
     // ---- save, discard, reset ---------------------------------------------------------------------
 
     private void save() {
-        try {
-            retention.commitEdit();
-        } catch (java.text.ParseException ignored) {
-            // an invalid number goes back to the last valid one
+        for (JSpinner sp : new JSpinner[] {retention, udDuckPercent, udFade, udVolume, udStartGap, udEndGap, udGrace}) {
+            try {
+                sp.commitEdit();
+            } catch (java.text.ParseException ignored) {
+                // an invalid number goes back to the last valid one
+            }
         }
         requestFocusInWindow();
         Map<String, String> form = formValues();
+        // a default left at its built-in value is stored as "not set", so it keeps following DeveloperSettings.java
+        ctx.settings.builtInDefaults().forEach((key, builtIn) -> {
+            if (builtIn.equals(form.get(P + key))) {
+                form.put(P + key, null);
+            }
+        });
         boolean autoOk = autostartAvailable();
         boolean wantAuto = Boolean.parseBoolean(form.get(SettingsService.AUTOSTART));
         boolean hadAuto = Boolean.parseBoolean(saved.get(SettingsService.AUTOSTART));
@@ -320,7 +506,8 @@ public final class DeveloperPage extends Page {
 
     private void resetToDefaults() {
         if (!Dialogs.confirm(this, "Reset to defaults",
-                "Reset every setting on the Developer page to its default value?", "Reset", true)) {
+                "Reset every setting on the Developer page, including the defaults for users, to the built-in values?",
+                "Reset", true)) {
             return;
         }
         if (autostartAvailable() && AutoStart.isEnabled() != DeveloperSettings.DEFAULT_AUTOSTART) {

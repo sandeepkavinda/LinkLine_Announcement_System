@@ -29,7 +29,7 @@ public final class DeveloperSettings {
     public static final int DEFAULT_DUCK_PERCENT = 20;
 
     /** Milliseconds other applications take to fade down before an announcement and back up after it (0 = instant). */
-    public static final int DEFAULT_DUCK_FADE_MS = 800;
+    public static final int DEFAULT_DUCK_FADE_MS = 1000;
 
     /** SKIP, GRACE or TODAY: what to do with announcements missed while FAM was not running. */
     public static final String DEFAULT_MISSED_POLICY = "GRACE";

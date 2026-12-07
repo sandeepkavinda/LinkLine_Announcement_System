@@ -84,6 +84,25 @@ public final class SettingsService {
         Fmt.setClock24(clock24());
     }
 
+    /**
+     * Prefix for the defaults the developer chose on the Developer page. They sit between the built-in
+     * values in {@link DeveloperSettings} and what a user saves: a setting the user never changed follows
+     * them, and "Reset to defaults" restores them.
+     */
+    public static final String DEFAULT_PREFIX = "default.";
+
+    private String defStr(String key, String builtIn) {
+        return get(DEFAULT_PREFIX + key, builtIn);
+    }
+
+    private boolean defBool(String key, boolean builtIn) {
+        return getBool(DEFAULT_PREFIX + key, builtIn);
+    }
+
+    private int defInt(String key, int builtIn) {
+        return getInt(DEFAULT_PREFIX + key, builtIn);
+    }
+
     public String get(String key, String def) {
         return cache.getOrDefault(key, def);
     }
@@ -160,28 +179,28 @@ public final class SettingsService {
     }
 
     public boolean duckEnabled() {
-        return getBool(DUCK_ENABLED, DeveloperSettings.DEFAULT_DUCK_ENABLED);
+        return getBool(DUCK_ENABLED, defBool(DUCK_ENABLED, DeveloperSettings.DEFAULT_DUCK_ENABLED));
     }
 
     /** Percentage of the original volume that other applications are lowered to (default 50). */
     public int duckPercent() {
-        return Math.max(0, Math.min(95, getInt(DUCK_PERCENT, DeveloperSettings.DEFAULT_DUCK_PERCENT)));
+        return Math.max(0, Math.min(95, getInt(DUCK_PERCENT, defInt(DUCK_PERCENT, DeveloperSettings.DEFAULT_DUCK_PERCENT))));
     }
 
     public MissedPolicy missedPolicy() {
         try {
-            return MissedPolicy.valueOf(get(MISSED_POLICY, DeveloperSettings.DEFAULT_MISSED_POLICY));
+            return MissedPolicy.valueOf(get(MISSED_POLICY, defStr(MISSED_POLICY, DeveloperSettings.DEFAULT_MISSED_POLICY)));
         } catch (IllegalArgumentException e) {
             return MissedPolicy.GRACE;
         }
     }
 
     public int graceMinutes() {
-        return Math.max(1, Math.min(720, getInt(MISSED_GRACE_MIN, DeveloperSettings.DEFAULT_GRACE_MINUTES)));
+        return Math.max(1, Math.min(720, getInt(MISSED_GRACE_MIN, defInt(MISSED_GRACE_MIN, DeveloperSettings.DEFAULT_GRACE_MINUTES))));
     }
 
     public boolean clock24() {
-        return getBool(CLOCK_24H, DeveloperSettings.DEFAULT_CLOCK_24H);
+        return getBool(CLOCK_24H, defBool(CLOCK_24H, DeveloperSettings.DEFAULT_CLOCK_24H));
     }
 
     /** Background running; changed only on the Developer page. */
@@ -201,30 +220,30 @@ public final class SettingsService {
 
     /** The opening sound's key: empty for none, a built-in chime or {@code audio:<id>}. */
     public String startSound() {
-        return get(SOUND_START, DeveloperSettings.DEFAULT_START_SOUND);
+        return get(SOUND_START, defStr(SOUND_START, DeveloperSettings.DEFAULT_START_SOUND));
     }
 
     /** The closing sound's key, in the same form as {@link #startSound()}. */
     public String endSound() {
-        return get(SOUND_END, DeveloperSettings.DEFAULT_END_SOUND);
+        return get(SOUND_END, defStr(SOUND_END, DeveloperSettings.DEFAULT_END_SOUND));
     }
 
     /** How long other applications take to fade down and back up, in milliseconds (0 = instant). */
     public int duckFadeMs() {
-        return Math.max(0, Math.min(5000, getInt(DUCK_FADE_MS, DeveloperSettings.DEFAULT_DUCK_FADE_MS)));
+        return Math.max(0, Math.min(5000, getInt(DUCK_FADE_MS, defInt(DUCK_FADE_MS, DeveloperSettings.DEFAULT_DUCK_FADE_MS))));
     }
 
     public int startGapMs() {
-        return Math.max(0, Math.min(60_000, getInt(SOUND_START_GAP_MS, DeveloperSettings.DEFAULT_START_GAP_MS)));
+        return Math.max(0, Math.min(60_000, getInt(SOUND_START_GAP_MS, defInt(SOUND_START_GAP_MS, DeveloperSettings.DEFAULT_START_GAP_MS))));
     }
 
     public int endGapMs() {
-        return Math.max(0, Math.min(60_000, getInt(SOUND_END_GAP_MS, DeveloperSettings.DEFAULT_END_GAP_MS)));
+        return Math.max(0, Math.min(60_000, getInt(SOUND_END_GAP_MS, defInt(SOUND_END_GAP_MS, DeveloperSettings.DEFAULT_END_GAP_MS))));
     }
 
     /** Percentage (5 to 100) of full loudness for FAM's own announcements. */
     public int masterVolume() {
-        return Math.max(5, Math.min(100, getInt(MASTER_VOLUME, DeveloperSettings.DEFAULT_MASTER_VOLUME)));
+        return Math.max(5, Math.min(100, getInt(MASTER_VOLUME, defInt(MASTER_VOLUME, DeveloperSettings.DEFAULT_MASTER_VOLUME))));
     }
 
     /** One date with no announcements. */
@@ -317,8 +336,18 @@ public final class SettingsService {
 
     // ---- saving several settings at once ----------------------------------------------------
 
-    /** The developer's default value for every setting the Settings page edits (not the Developer page). */
+    /**
+     * The default for every setting the Settings page edits: the value the developer chose on the Developer
+     * page, or the built-in value from {@link DeveloperSettings} when none was chosen.
+     */
     public Map<String, String> defaults() {
+        Map<String, String> m = new LinkedHashMap<>();
+        builtInDefaults().forEach((key, value) -> m.put(key, get(DEFAULT_PREFIX + key, value)));
+        return m;
+    }
+
+    /** The built-in value (from DeveloperSettings.java) of every user setting. */
+    public Map<String, String> builtInDefaults() {
         Map<String, String> m = new LinkedHashMap<>();
         m.put(DUCK_ENABLED, Boolean.toString(DeveloperSettings.DEFAULT_DUCK_ENABLED));
         m.put(MASTER_VOLUME, Integer.toString(DeveloperSettings.DEFAULT_MASTER_VOLUME));
@@ -356,5 +385,12 @@ public final class SettingsService {
 
     public void resetDeveloperToDefaults() {
         saveAll(developerDefaults());
+        clearUserDefaults();
+    }
+
+    /** Forgets the defaults chosen on the Developer page, so the built-in values apply again. */
+    public void clearUserDefaults() {
+        builtInDefaults().keySet().forEach(key -> setQuietly(DEFAULT_PREFIX + key, null));
+        bus.publish(EventBus.Topic.SETTINGS);
     }
 }
