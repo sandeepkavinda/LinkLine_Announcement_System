@@ -34,12 +34,7 @@ import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.nio.file.Path;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.time.LocalTime;
-import java.time.ZoneId;
 import java.util.ArrayList;
-import java.util.Calendar;
-import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -47,12 +42,7 @@ import java.util.Optional;
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
 import javax.swing.DefaultComboBoxModel;
-import javax.swing.DefaultListModel;
-import javax.swing.JList;
 import javax.swing.JScrollPane;
-import javax.swing.JTextField;
-import javax.swing.ListSelectionModel;
-import javax.swing.SpinnerDateModel;
 import javax.swing.JFormattedTextField;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
@@ -83,15 +73,6 @@ public final class SettingsPage extends Page {
     private final JSlider masterVolume = new JSlider(5, 100, 100);
     private final JLabel masterValue = Ui.label("100%", 13f, Theme.TEXT, Font.BOLD);
     private final JButton testVolume = Ui.button("Test sound", Glyph.PLAY, Ui.Kind.SECONDARY);
-    private final JCheckBox pauseOn = new JCheckBox("Paused");
-    private final JSpinner pauseUntil = new JSpinner(new SpinnerDateModel(new Date(), null, null, Calendar.MINUTE));
-    private final JButton pauseTomorrow = Ui.button("Until tomorrow 8:00", null, Ui.Kind.GHOST);
-    private final DefaultListModel<SettingsService.Holiday> holidayModel = new DefaultListModel<>();
-    private final JList<SettingsService.Holiday> holidayList = new JList<>(holidayModel);
-    private final JSpinner holidayDate = new JSpinner(new SpinnerDateModel(new Date(), null, null, Calendar.DAY_OF_MONTH));
-    private final JTextField holidayName = new JTextField(14);
-    private final JButton holidayAdd = Ui.button("Add date", Glyph.PLUS, Ui.Kind.SECONDARY);
-    private final JButton holidayRemove = Ui.button("Remove", Glyph.MINUS, Ui.Kind.SECONDARY);
     private final JButton exportButton = Ui.button("Export…", Glyph.EXPORT, Ui.Kind.SECONDARY);
     private final JButton importButton = Ui.button("Import…", Glyph.IMPORT, Ui.Kind.SECONDARY);
     private final JCheckBox duck = new JCheckBox("Lower other applications while an announcement plays");
@@ -179,19 +160,6 @@ public final class SettingsPage extends Page {
         row(missedCard, "Grace period", "Used by “Play if the delay is within the grace period”.", graceRow);
         column.add(missedCard);
 
-        // ---- pause and holidays
-        column.add(Ui.vgap(16));
-        Card pauseCard = section("Pause and holidays");
-        row(pauseCard, "Pause all announcements",
-                "Skips every scheduled announcement until the time below, for example for a holiday or a power cut. "
-                        + "Play now and Test still work.", pauseOn);
-        fullWidth(pauseCard, pauseTimeRow());
-        row(pauseCard, "Public holidays",
-                "No scheduled announcements play on these dates. Skipped announcements appear in History.",
-                Ui.transparent(new BorderLayout()));
-        fullWidth(pauseCard, holidayPanel());
-        column.add(pauseCard);
-
         // ---- general
         column.add(Ui.vgap(16));
         Card general = section("General");
@@ -229,12 +197,6 @@ public final class SettingsPage extends Page {
         liveCommit(startGap);
         liveCommit(endGap);
         liveCommit(grace);
-        liveCommit(pauseUntil);
-        liveCommit(holidayDate);
-        pauseUntil.setEditor(new JSpinner.DateEditor(pauseUntil, "dd MMM yyyy  HH:mm"));
-        holidayDate.setEditor(new JSpinner.DateEditor(holidayDate, "dd MMM yyyy"));
-        liveCommit(pauseUntil);
-        liveCommit(holidayDate);
         masterVolume.setMajorTickSpacing(10);
         setFocusable(true);
         releaseFocusOnClick(this);
@@ -298,7 +260,7 @@ public final class SettingsPage extends Page {
 
     /** Applies whatever is typed in the number boxes (used right before saving). */
     private void commitTypedNumbers() {
-        for (JSpinner spinner : new JSpinner[] {duckFade, startGap, endGap, grace, pauseUntil, holidayDate}) {
+        for (JSpinner spinner : new JSpinner[] {duckFade, startGap, endGap, grace}) {
             try {
                 spinner.commitEdit();
             } catch (ParseException ignored) {
@@ -365,79 +327,6 @@ public final class SettingsPage extends Page {
         return p;
     }
 
-    private JPanel pauseTimeRow() {
-        JPanel p = Ui.transparent(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 10, 0));
-        pauseUntil.setPreferredSize(new Dimension(200, 34));
-        p.add(Ui.muted("Resume at"));
-        p.add(pauseUntil);
-        p.add(Ui.muted("(24-hour time)"));
-        p.add(pauseTomorrow);
-        return p;
-    }
-
-    private JPanel holidayPanel() {
-        JPanel p = Ui.transparent(new BorderLayout(0, 8));
-        JPanel input = Ui.transparent(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 8, 0));
-        holidayDate.setPreferredSize(new Dimension(140, 34));
-        holidayName.setPreferredSize(new Dimension(170, 34));
-        holidayName.setToolTipText("Optional name, for example Poya Day");
-        input.add(holidayDate);
-        input.add(holidayName);
-        input.add(holidayAdd);
-        input.add(holidayRemove);
-        holidayList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        holidayList.setVisibleRowCount(5);
-        holidayList.setCellRenderer(new javax.swing.DefaultListCellRenderer() {
-            @Override
-            public Component getListCellRendererComponent(javax.swing.JList<?> list, Object value, int index,
-                                                          boolean selected, boolean focus) {
-                JLabel l = (JLabel) super.getListCellRendererComponent(list, value, index, selected, focus);
-                if (value instanceof SettingsService.Holiday h) {
-                    l.setText(Fmt.date(h.date()) + (h.name().isEmpty() ? "" : "  ·  " + h.name()));
-                }
-                l.setBorder(Ui.pad(5, 10, 5, 10));
-                return l;
-            }
-        });
-        JScrollPane sp = new JScrollPane(holidayList);
-        sp.setPreferredSize(new Dimension(420, 120));
-        sp.setBorder(BorderFactory.createLineBorder(Theme.BORDER_SOFT));
-        JPanel left = Ui.transparent(new BorderLayout());
-        left.add(sp, BorderLayout.WEST);
-        p.add(input, BorderLayout.NORTH);
-        p.add(left, BorderLayout.CENTER);
-        return p;
-    }
-
-    private static void fullWidth(Card card, JComponent component) {
-        GridBagConstraints c = new GridBagConstraints();
-        c.gridx = 0;
-        c.gridy = card.getComponentCount();
-        c.gridwidth = 2;
-        c.weightx = 1;
-        c.fill = GridBagConstraints.HORIZONTAL;
-        c.anchor = GridBagConstraints.WEST;
-        c.insets = new Insets(0, 0, 10, 0);
-        card.add(component, c);
-    }
-
-    private static LocalDateTime toLocal(JSpinner spinner) {
-        return LocalDateTime.ofInstant(((Date) spinner.getValue()).toInstant(), ZoneId.systemDefault())
-                .withSecond(0).withNano(0);
-    }
-
-    private static Date toDate(LocalDateTime t) {
-        return Date.from(t.atZone(ZoneId.systemDefault()).toInstant());
-    }
-
-    private List<SettingsService.Holiday> holidaysInForm() {
-        List<SettingsService.Holiday> list = new ArrayList<>();
-        for (int i = 0; i < holidayModel.size(); i++) {
-            list.add(holidayModel.get(i));
-        }
-        return list;
-    }
-
     // ---- layout helpers -------------------------------------------------------------------------
 
     static Card section(String title) {
@@ -490,8 +379,6 @@ public final class SettingsPage extends Page {
     private Map<String, String> formValues() {
         Map<String, String> m = new LinkedHashMap<>();
         m.put(SettingsService.MASTER_VOLUME, Integer.toString(masterVolume.getValue()));
-        m.put(SettingsService.PAUSE_UNTIL, pauseOn.isSelected() ? toLocal(pauseUntil).format(Fmt.DB_DT) : "");
-        m.put(SettingsService.HOLIDAYS, SettingsService.encodeHolidays(holidaysInForm()));
         m.put(SettingsService.DUCK_ENABLED, Boolean.toString(duck.isSelected()));
         m.put(SettingsService.DUCK_PERCENT, Integer.toString(duckLevel.getValue()));
         m.put(SettingsService.DUCK_FADE_MS, Integer.toString(millis(duckFade)));
@@ -511,9 +398,6 @@ public final class SettingsPage extends Page {
         SettingsService s = ctx.settings;
         Map<String, String> m = new LinkedHashMap<>();
         m.put(SettingsService.MASTER_VOLUME, Integer.toString(s.masterVolume()));
-        m.put(SettingsService.PAUSE_UNTIL, s.pausedUntil() == null ? ""
-                : s.pausedUntil().withSecond(0).withNano(0).format(Fmt.DB_DT));
-        m.put(SettingsService.HOLIDAYS, SettingsService.encodeHolidays(s.holidays()));
         m.put(SettingsService.DUCK_ENABLED, Boolean.toString(s.duckEnabled()));
         m.put(SettingsService.DUCK_PERCENT, Integer.toString(s.duckPercent()));
         m.put(SettingsService.DUCK_FADE_MS, Integer.toString(s.duckFadeMs()));
@@ -541,13 +425,6 @@ public final class SettingsPage extends Page {
         loading = true;
         masterVolume.setValue(Integer.parseInt(v.get(SettingsService.MASTER_VOLUME)));
         masterValue.setText(masterVolume.getValue() + "%");
-        String until = v.get(SettingsService.PAUSE_UNTIL);
-        pauseOn.setSelected(!until.isBlank());
-        pauseUntil.setValue(toDate(until.isBlank()
-                ? LocalDateTime.of(LocalDate.now().plusDays(1), LocalTime.of(8, 0))
-                : LocalDateTime.parse(until, Fmt.DB_DT)));
-        holidayModel.clear();
-        SettingsService.parseHolidays(v.get(SettingsService.HOLIDAYS)).forEach(holidayModel::addElement);
         duck.setSelected(Boolean.parseBoolean(v.get(SettingsService.DUCK_ENABLED)));
         duckLevel.setValue(Integer.parseInt(v.get(SettingsService.DUCK_PERCENT)));
         duckValue.setText(duckLevel.getValue() + "%");
@@ -602,8 +479,6 @@ public final class SettingsPage extends Page {
         startGap.setEnabled(!cueKey(startSound).isEmpty()); // no sound, nothing to wait for
         endGap.setEnabled(!cueKey(endSound).isEmpty());
 
-        pauseUntil.setEnabled(pauseOn.isSelected());
-        holidayRemove.setEnabled(holidayList.getSelectedIndex() >= 0);
         boolean dirty = isDirty();
         save.setEnabled(dirty);
         discard.setEnabled(dirty);
@@ -627,22 +502,6 @@ public final class SettingsPage extends Page {
             changed();
         });
         testVolume.addActionListener(e -> toggleVolumeTest());
-        pauseOn.addActionListener(e -> changed());
-        pauseUntil.addChangeListener(e -> changed());
-        pauseTomorrow.addActionListener(e -> {
-            pauseUntil.setValue(toDate(LocalDateTime.of(LocalDate.now().plusDays(1), LocalTime.of(8, 0))));
-            pauseOn.setSelected(true);
-            changed();
-        });
-        holidayList.addListSelectionListener(e -> updateState());
-        holidayAdd.addActionListener(e -> addHoliday());
-        holidayRemove.addActionListener(e -> {
-            int i = holidayList.getSelectedIndex();
-            if (i >= 0) {
-                holidayModel.remove(i);
-                changed();
-            }
-        });
         exportButton.addActionListener(e -> exportSchedules());
         importButton.addActionListener(e -> importSchedules());
         duck.addActionListener(e -> changed());
@@ -684,10 +543,6 @@ public final class SettingsPage extends Page {
     private void save() {
         commitTypedNumbers();
         requestFocusInWindow(); // leave the number box so nothing typed is left behind
-        if (pauseOn.isSelected() && !toLocal(pauseUntil).isAfter(LocalDateTime.now())) {
-            Dialogs.error(this, "Pause end time", "Choose a time in the future for the pause to end.");
-            return;
-        }
         Map<String, String> form = formValues();
         ctx.settings.saveAll(form);
         saved = storedValues();
@@ -765,25 +620,7 @@ public final class SettingsPage extends Page {
         syncPreviewButtons();
     }
 
-    // ---- holidays, export and import ----------------------------------------------------------------
-
-    private void addHoliday() {
-        try {
-            holidayDate.commitEdit();
-        } catch (ParseException ignored) {
-            // keep the last valid date
-        }
-        LocalDate date = LocalDate.ofInstant(((Date) holidayDate.getValue()).toInstant(), ZoneId.systemDefault());
-        String name = holidayName.getText().strip();
-        List<SettingsService.Holiday> list = new ArrayList<>(holidaysInForm());
-        list.removeIf(h -> h.date().equals(date)); // adding a date again just renames it
-        list.add(new SettingsService.Holiday(date, name));
-        list.sort(java.util.Comparator.comparing(SettingsService.Holiday::date));
-        holidayModel.clear();
-        list.forEach(holidayModel::addElement);
-        holidayName.setText("");
-        changed();
-    }
+    // ---- export and import ----------------------------------------------------------------
 
     private ScheduleTransferService transfer() {
         return new ScheduleTransferService(ctx.schedules, ctx.library);

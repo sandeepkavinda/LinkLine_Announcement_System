@@ -504,7 +504,7 @@ public final class DashboardPage extends Page {
         LocalDateTime until = ctx.settings.pausedUntil();
         if (until != null) {
             rows.add(new Object[] {Glyph.PAUSE, "Announcements are paused until " + Fmt.dateTime(until)
-                    + ". Scheduled announcements will not play until then. You can change this in Settings."});
+                    + ". Scheduled announcements will not play until then. You can change this on the Pause & Holidays page."});
         }
         StringBuilder key = new StringBuilder();
         rows.forEach(r -> key.append(r[1]).append('\n'));

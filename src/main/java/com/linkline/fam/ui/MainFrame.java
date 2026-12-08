@@ -14,6 +14,7 @@ import com.linkline.fam.ui.pages.DashboardPage;
 import com.linkline.fam.ui.pages.DeveloperPage;
 import com.linkline.fam.ui.pages.DevicesPage;
 import com.linkline.fam.ui.pages.HistoryPage;
+import com.linkline.fam.ui.pages.PausePage;
 import com.linkline.fam.ui.pages.SchedulesPage;
 import com.linkline.fam.ui.pages.SettingsPage;
 import com.linkline.fam.util.Fmt;
@@ -59,6 +60,8 @@ public final class MainFrame extends JFrame {
     private final JLabel headerStatus = Ui.label("", 12.5f, Theme.TEXT_MUTED, Font.PLAIN);
     private final JLabel sidebarStatus = Ui.label("", 12f, Theme.TEXT_MUTED, Font.PLAIN);
     private final Timer ticker = new Timer(1000, e -> tick());
+    /** Index of the hidden Developer page; the visible pages come before it. */
+    private static final int DEVELOPER_PAGE = 7;
     private int current = -1;
     private boolean developerUnlocked;
     private JPanel developerEntry;
@@ -83,8 +86,9 @@ public final class MainFrame extends JFrame {
         pages.add(new AudioLibraryPage(ctx));
         pages.add(new DevicesPage(ctx));
         pages.add(new HistoryPage(ctx));
+        pages.add(new PausePage(ctx));
         pages.add(new SettingsPage(ctx));
-        pages.add(new DeveloperPage(ctx, this::lockDeveloper)); // index 6: hidden until unlocked
+        pages.add(new DeveloperPage(ctx, this::lockDeveloper)); // DEVELOPER_PAGE: hidden until unlocked
         for (int i = 0; i < pages.size(); i++) {
             pageArea.add(pages.get(i), "p" + i);
         }
@@ -164,8 +168,8 @@ public final class MainFrame extends JFrame {
         side.add(Ui.vgap(22));
 
         String[] labels = {"Dashboard", "Announcement Schedules", "Audio Library", "Audio Devices",
-            "Announcement History", "Settings"};
-        Glyph[] glyphs = {Glyph.DASHBOARD, Glyph.CALENDAR, Glyph.MUSIC, Glyph.SPEAKER, Glyph.HISTORY, Glyph.SLIDERS};
+            "Announcement History", "Pause & Holidays", "Settings"};
+        Glyph[] glyphs = {Glyph.DASHBOARD, Glyph.CALENDAR, Glyph.MUSIC, Glyph.SPEAKER, Glyph.HISTORY, Glyph.PAUSE, Glyph.SLIDERS};
         for (int i = 0; i < labels.length; i++) {
             final int index = i;
             NavItem item = new NavItem(glyphs[i], labels[i], () -> navigate(index));
@@ -176,7 +180,7 @@ public final class MainFrame extends JFrame {
         }
 
         // the Developer entry stays hidden until the page is unlocked
-        NavItem dev = new NavItem(Glyph.SLIDERS, "Developer", () -> navigate(6));
+        NavItem dev = new NavItem(Glyph.SLIDERS, "Developer", () -> navigate(DEVELOPER_PAGE));
         dev.setAlignmentX(0f);
         navItems.add(dev);
         developerEntry = Ui.transparent(null);
@@ -251,7 +255,7 @@ public final class MainFrame extends JFrame {
     }
 
     private void installShortcuts(JComponent root) {
-        for (int i = 0; i < 6; i++) {
+        for (int i = 0; i < DEVELOPER_PAGE; i++) {
             final int index = i;
             String key = "nav" + i;
             root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
@@ -290,7 +294,7 @@ public final class MainFrame extends JFrame {
     /** Asks for the developer passcode (if one is set), then shows and opens the Developer page. */
     public void openDeveloper() {
         if (developerUnlocked) {
-            navigate(6);
+            navigate(DEVELOPER_PAGE);
             return;
         }
         String passcode = DeveloperSettings.DEVELOPER_PASSCODE;
@@ -321,7 +325,7 @@ public final class MainFrame extends JFrame {
         }
         developerUnlocked = true;
         developerEntry.setVisible(true);
-        navigate(6);
+        navigate(DEVELOPER_PAGE);
     }
 
     private void lockDeveloper() {
@@ -390,7 +394,7 @@ public final class MainFrame extends JFrame {
         LocalDateTime pausedUntil = ctx.settings.pausedUntil();
         if (pausedUntil != null) {
             return new Health(Theme.WARNING, "Announcements paused",
-                    "No announcements will play until " + Fmt.dateTime(pausedUntil) + ". Change this in Settings.");
+                    "No announcements will play until " + Fmt.dateTime(pausedUntil) + ". Change this on the Pause & Holidays page.");
         }
         DeviceService.SelectionStatus st = ctx.devices.selectionStatus();
         if (st.health() == DeviceService.Health.ERROR) {
