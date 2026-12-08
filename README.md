@@ -25,3 +25,18 @@ Start minimized to the tray: add `--minimized`.
 - `audio/` playback, device catalog, session ducking (`audio/win` = Windows Core Audio through JNA)
 - `db/` SQLite repositories and schema
 - `ui/` Swing UI: `MainFrame`, `pages/`, `dialogs/`, `components/`
+
+## Installation
+
+### Build the Installer
+
+1. Make sure JDK 17, Maven, and WiX Toolset 3.x are installed.
+2. Open the project folder in Command Prompt or a terminal.
+3. Run the following command:
+
+   ```bash
+   package.bat installer
+   ```
+
+4. Complete the installation.
+5. Open **Factory Announcement Manager** from the Start Menu or desktop shortcut.
