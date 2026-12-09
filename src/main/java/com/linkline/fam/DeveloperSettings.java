@@ -26,7 +26,7 @@ public final class DeveloperSettings {
     public static final boolean DEFAULT_DUCK_ENABLED = true;
 
     /** Percentage of its normal volume that other applications are lowered to (5 to 95). */
-    public static final int DEFAULT_DUCK_PERCENT = 20;
+    public static final int DEFAULT_DUCK_PERCENT = 5;
 
     /** Milliseconds other applications take to fade down before an announcement and back up after it (0 = instant). */
     public static final int DEFAULT_DUCK_FADE_MS = 1000;
@@ -47,7 +47,7 @@ public final class DeveloperSettings {
     public static final String DEFAULT_LOG_LEVEL = "INFO";
 
     /** Start FAM when the user signs in to Windows (installed version only). */
-    public static final boolean DEFAULT_AUTOSTART = false;
+    public static final boolean DEFAULT_AUTOSTART = true;
 
     /** Days of announcement history to keep (at least 7). */
     public static final int DEFAULT_RETENTION_DAYS = 365;

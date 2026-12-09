@@ -66,7 +66,7 @@ public final class ScheduleDialog extends JDialog {
 
     private final JTextField name = new JTextField();
     private final JTextField description = new JTextField();
-    private final JSpinner time = new JSpinner(new SpinnerDateModel(new Date(), null, null, Calendar.MINUTE));
+    private final com.linkline.fam.ui.components.TimeSelector time = new com.linkline.fam.ui.components.TimeSelector();
     private final JCheckBox active = new JCheckBox("Active");
     private final JComboBox<RecurrenceType> recurrence = Ui.combo(RecurrenceType.values());
     private final JToggleButton[] days = new JToggleButton[7];
@@ -97,8 +97,6 @@ public final class ScheduleDialog extends JDialog {
         this.ctx = ctx;
         this.schedule = existing == null ? new Schedule() : existing.copy();
 
-        String pattern = Fmt.isClock24() ? "HH:mm" : "hh:mm a";
-        time.setEditor(new JSpinner.DateEditor(time, pattern));
         startDate.setEditor(new JSpinner.DateEditor(startDate, "d MMM yyyy"));
         endDate.setEditor(new JSpinner.DateEditor(endDate, "d MMM yyyy"));
         for (JSpinner spinner : spinners()) {
@@ -133,7 +131,6 @@ public final class ScheduleDialog extends JDialog {
         form.add(field("Description", description), c);
         c.gridy = y++;
         JPanel timeRow = Ui.transparent(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 16, 0));
-        time.setPreferredSize(new Dimension(130, 34));
         timeRow.add(time);
         timeRow.add(active);
         form.add(field("Time", timeRow), c);
@@ -334,7 +331,7 @@ public final class ScheduleDialog extends JDialog {
         name.setText(s.getName());
         description.setText(s.getDescription());
         notes.setText(s.getNotes());
-        time.setValue(toDate(s.getTime()));
+        time.setTime(s.getTime());
         active.setSelected(s.getId() == 0 || s.isEnabled());
         recurrence.setSelectedItem(s.getRecurrence());
         intervalN.setValue(Math.max(1, s.getIntervalN()));
@@ -433,7 +430,7 @@ public final class ScheduleDialog extends JDialog {
     // ---- save -----------------------------------------------------------------------------------
 
     private JSpinner[] spinners() {
-        return new JSpinner[] {time, startDate, endDate, intervalN, repeatCount, repeatGap};
+        return new JSpinner[] {startDate, endDate, intervalN, repeatCount, repeatGap};
     }
 
     /** Makes a box register each valid value while it is typed, not only on Enter or when focus leaves. */
@@ -460,7 +457,7 @@ public final class ScheduleDialog extends JDialog {
         s.setName(name.getText().strip());
         s.setDescription(description.getText().strip());
         s.setNotes(notes.getText().strip());
-        s.setTime(toTime((Date) time.getValue()));
+        s.setTime(time.getTime());
         s.setEnabled(active.isSelected());
         s.setRecurrence((RecurrenceType) recurrence.getSelectedItem());
         s.setIntervalN((Integer) intervalN.getValue());
