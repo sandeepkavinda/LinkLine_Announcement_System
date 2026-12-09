@@ -101,6 +101,9 @@ public final class ScheduleDialog extends JDialog {
         time.setEditor(new JSpinner.DateEditor(time, pattern));
         startDate.setEditor(new JSpinner.DateEditor(startDate, "d MMM yyyy"));
         endDate.setEditor(new JSpinner.DateEditor(endDate, "d MMM yyyy"));
+        for (JSpinner spinner : spinners()) {
+            liveCommit(spinner); // a typed value counts at once, not only after the box loses focus
+        }
         description.putClientProperty("JTextField.placeholderText", "Optional");
         name.putClientProperty("JTextField.placeholderText", "For example: Lunch break");
         notes.setLineWrap(true);
@@ -429,8 +432,30 @@ public final class ScheduleDialog extends JDialog {
 
     // ---- save -----------------------------------------------------------------------------------
 
+    private JSpinner[] spinners() {
+        return new JSpinner[] {time, startDate, endDate, intervalN, repeatCount, repeatGap};
+    }
+
+    /** Makes a box register each valid value while it is typed, not only on Enter or when focus leaves. */
+    private static void liveCommit(JSpinner spinner) {
+        if (spinner.getEditor() instanceof JSpinner.DefaultEditor editor) {
+            javax.swing.JFormattedTextField field = editor.getTextField();
+            if (field.getFormatter() instanceof javax.swing.text.DefaultFormatter f) {
+                f.setCommitsOnValidEdit(true);
+            }
+            field.setFocusLostBehavior(javax.swing.JFormattedTextField.COMMIT_OR_REVERT);
+        }
+    }
+
     private void save(JButton saveButton) {
         error.setText("");
+        for (JSpinner spinner : spinners()) {
+            try {
+                spinner.commitEdit(); // take whatever is typed, even if the box still has focus
+            } catch (java.text.ParseException ignored) {
+                // not a valid value: the last valid one is kept
+            }
+        }
         Schedule s = schedule;
         s.setName(name.getText().strip());
         s.setDescription(description.getText().strip());
